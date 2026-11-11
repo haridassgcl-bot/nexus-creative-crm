@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../db';
+import { JWT_SECRET } from '../middleware/auth';
 
 const router = Router();
 const loginSchema = z.object({
@@ -76,7 +77,7 @@ router.post('/login', async (req, res) => {
 
     const token = jwt.sign(
       { id: user.id, role: user.role },
-      process.env.JWT_SECRET || 'nexus-default-jwt-secret-key-32ch',
+      JWT_SECRET,
       { expiresIn: '12h' }
     );
 
