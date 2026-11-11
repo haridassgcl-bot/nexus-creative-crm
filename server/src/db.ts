@@ -2,16 +2,23 @@ import { PrismaClient } from '@prisma/client';
 
 export function resolveDatabaseUrl(rawUrl?: string): string {
   if (!rawUrl) return '';
-  let url = rawUrl.trim();
+  let url = rawUrl.trim().replace(/^["']|["']$/g, '');
 
-  // Strip accidental prefixes like 'DATABASE_URL=' or 'export DATABASE_URL='
+  // If the user only entered their password in Render (e.g. postgresql://Haridass%40123 or Haridass@123)
+  // automatically assemble the full Supabase pooler URL!
+  if (!url.includes('pooler.supabase.com') && !url.includes('.supabase.co')) {
+    const rawPass = url.replace(/^(postgres(ql)?:\/\/)?/, '').replace(/^postgres:/, '').replace(/\/postgres.*$/, '');
+    const encodedPass = encodeURIComponent(decodeURIComponent(rawPass));
+    const assembled = `postgresql://postgres.iigpblexvkfveoclvwuk:${encodedPass}@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true`;
+    console.log('[Database] Auto-assembled full Supabase URL from password');
+    return assembled;
+  }
+
+  // Strip accidental prefixes like 'DATABASE_URL='
   const protoIdx = url.search(/postgres(ql)?:\/\//i);
   if (protoIdx !== -1) {
     url = url.substring(protoIdx);
   }
-
-  // Strip accidental surrounding quotes
-  url = url.replace(/^["']|["']$/g, '').trim();
 
   // Safely extract credentials even if the password contains '@', '#', or special characters
   const protocolEndIdx = url.indexOf('://');
@@ -26,7 +33,6 @@ export function resolveDatabaseUrl(rawUrl?: string): string {
       const rawPassword = creds.substring(colonIdx + 1);
       const afterAt = url.substring(lastAtIdx + 1);
 
-      // Automatically URL-encode special characters like @ (%40), # (%23), etc.
       const encodedPassword = encodeURIComponent(decodeURIComponent(rawPassword));
       const poolerUser = user.includes('.') ? user : `${user}.iigpblexvkfveoclvwuk`;
       const poolerHost = 'aws-0-ap-southeast-1.pooler.supabase.com:6543';
