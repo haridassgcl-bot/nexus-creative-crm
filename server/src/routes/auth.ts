@@ -37,7 +37,8 @@ router.post('/setup-owner', async (req, res) => {
     const passwordHash = await bcrypt.hash(parsed.data.password, 12);
     const user = await prisma.user.create({
       data: {
-        ...parsed.data,
+        name: parsed.data.name,
+        email: parsed.data.email,
         passwordHash,
         role: 'OWNER',
       },
