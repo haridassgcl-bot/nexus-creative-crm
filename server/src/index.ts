@@ -14,15 +14,32 @@ const app = express();
 app.use(helmet());
 
 // CORS configuration supporting production & local dev origins
-const allowedOrigins = process.env.CLIENT_ORIGIN
+const defaultOrigins = [
+  'http://localhost:5173',
+  'http://localhost:4000',
+  'http://localhost:3000',
+  'https://crm.nexuscreative.site',
+  'https://nexuscreative.site',
+  'https://nexus-creative-crm.vercel.app',
+];
+
+const envOrigins = process.env.CLIENT_ORIGIN
   ? process.env.CLIENT_ORIGIN.split(',').map((o) => o.trim().replace(/\/$/, ''))
-  : ['http://localhost:5173', 'https://crm.nexuscreative.site'];
+  : [];
+
+const allowedOrigins = [...defaultOrigins, ...envOrigins];
 
 app.use(
   cors({
     origin: (origin, callback) => {
       // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
-      if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        allowedOrigins.includes('*') ||
+        origin.endsWith('.vercel.app') ||
+        origin.endsWith('nexuscreative.site')
+      ) {
         return callback(null, true);
       }
       return callback(new Error(`CORS blocked for origin: ${origin}`));
@@ -41,7 +58,7 @@ app.get('/health', (_req, res) => {
 
   res.json({
     status: 'ok',
-    version: '1.0.5',
+    version: '1.0.6',
     service: 'Nexus Creative CRM API',
     databaseTarget: sanitizedTarget,
     timestamp: new Date().toISOString(),
