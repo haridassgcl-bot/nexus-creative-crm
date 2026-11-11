@@ -1,0 +1,6 @@
+import { Router } from 'express'; import { z } from 'zod'; import { prisma } from '../db';
+const router=Router();const schema=z.object({title:z.string().min(2),description:z.string().optional(),type:z.enum(['CALL','WHATSAPP','EMAIL','MEETING','DEMO','SITE_VISIT','OTHER']).optional(),status:z.enum(['OPEN','IN_PROGRESS','COMPLETED','CANCELLED']).optional(),dueAt:z.coerce.date(),leadId:z.string().optional(),assigneeId:z.string().optional()});
+router.get('/',async(req,res)=>{const items=await prisma.task.findMany({where:req.query.status?{status:String(req.query.status) as any}:{},orderBy:{dueAt:'asc'},include:{lead:{select:{id:true,name:true,phone:true}},assignee:{select:{id:true,name:true}}},take:200});res.json(items)});
+router.post('/',async(req,res)=>{const p=schema.safeParse(req.body);if(!p.success)return res.status(400).json({error:p.error.flatten()});res.status(201).json(await prisma.task.create({data:p.data}))});
+router.patch('/:id',async(req,res)=>{const p=schema.partial().safeParse(req.body);if(!p.success)return res.status(400).json({error:p.error.flatten()});try{const data:any={...p.data};if(data.status==='COMPLETED')data.completedAt=new Date();res.json(await prisma.task.update({where:{id:req.params.id},data}))}catch{return res.status(404).json({error:'Task not found'})}});
+export default router;
