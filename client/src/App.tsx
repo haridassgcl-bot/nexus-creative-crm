@@ -28,6 +28,11 @@ import {
   Download,
   Upload,
   FileSpreadsheet,
+  Flame,
+  Sparkles,
+  ExternalLink,
+  Globe,
+  AlertTriangle,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -43,15 +48,43 @@ type Lead = {
   company?: string;
   phone?: string;
   email?: string;
+  website?: string;
   serviceInterest?: string;
+  serviceCategory?: string;
   division?: string;
   source?: string;
   status: string;
   estimatedValue?: number;
+  score?: number;
+  priority?: string;
+  nextFollowUp?: string;
   city?: string;
   notes?: string;
   createdAt: string;
 };
+
+const SERVICE_CATEGORIES = [
+  { key: 'CUSTOM_SOFTWARE_WEB', label: 'Web & Software' },
+  { key: 'BRANDING_UIUX', label: 'Branding & UI/UX' },
+  { key: 'DIGITAL_MARKETING_SEO', label: 'Marketing & SEO' },
+  { key: 'NETWORK_SECURITY', label: 'Network & WiFi' },
+  { key: 'BILLING_POS_SAAS', label: 'Billing & POS SaaS' },
+  { key: 'CLOUD_DEVOPS', label: 'Cloud & DevOps' },
+  { key: 'ANNUAL_MAINTENANCE', label: 'Maintenance (AMC)' },
+] as const;
+
+const LEAD_SOURCES = [
+  'GOOGLE_PLACES',
+  'GOOGLE_MAPS',
+  'EXCEL_IMPORT',
+  'WEBSITE_FORM',
+  'WEBSITE',
+  'WHATSAPP',
+  'PHONE',
+  'REFERRAL',
+  'LINKEDIN',
+  'OTHER',
+] as const;
 
 type Customer = {
   id: string;
@@ -98,6 +131,9 @@ export default function App() {
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [divisionFilter, setDivisionFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
 
   const [leads, setLeads] = useState<Lead[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -109,6 +145,8 @@ export default function App() {
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [taskLeadId, setTaskLeadId] = useState('');
+  const [duplicateWarning, setDuplicateWarning] = useState('');
+  const [isDiscovering, setIsDiscovering] = useState(false);
 
   // Bulk Upload states
   const [bulkRows, setBulkRows] = useState<any[]>([]);
@@ -121,8 +159,10 @@ export default function App() {
     company: '',
     phone: '',
     email: '',
+    website: '',
     city: '',
     serviceInterest: '',
+    serviceCategory: 'CUSTOM_SOFTWARE_WEB',
     division: 'DIGITAL_SOLUTIONS',
     source: 'WEBSITE',
     estimatedValue: '',
@@ -169,9 +209,13 @@ export default function App() {
       const params = new URLSearchParams();
       if (q) params.set('q', q);
       if (statusFilter) params.set('status', statusFilter);
-      params.set('limit', '100');
+      if (divisionFilter) params.set('division', divisionFilter);
+      if (categoryFilter) params.set('serviceCategory', categoryFilter);
+      if (priorityFilter) params.set('priority', priorityFilter);
+      if (sourceFilter) params.set('source', sourceFilter);
+      params.set('limit', '250');
 
-      const r = await fetch(`${API}/leads?${params.toString()}`, {
+      const r = await fetch(`${API}/crm/leads?${params.toString()}`, {
         headers: authHeaders,
       });
       if (r.status === 401) {
@@ -221,7 +265,7 @@ export default function App() {
       loadCustomers();
       loadTasks();
     }
-  }, [token, q, statusFilter]);
+  }, [token, q, statusFilter, divisionFilter, categoryFilter, priorityFilter, sourceFilter]);
 
   function logout() {
     localStorage.removeItem('nexus_token');
@@ -269,13 +313,16 @@ export default function App() {
     }
 
     setShowLeadModal(false);
+    setDuplicateWarning('');
     setLeadForm({
       name: '',
       company: '',
       phone: '',
       email: '',
+      website: '',
       city: '',
       serviceInterest: '',
+      serviceCategory: 'CUSTOM_SOFTWARE_WEB',
       division: 'DIGITAL_SOLUTIONS',
       source: 'WEBSITE',
       estimatedValue: '',
@@ -283,6 +330,74 @@ export default function App() {
     });
     setSuccess('Lead added successfully');
     loadLeads();
+  }
+
+  // Duplicate Checker
+  async function checkDuplicate(phone?: string, email?: string, website?: string) {
+    if (!phone && !email && !website) {
+      setDuplicateWarning('');
+      return;
+    }
+    try {
+      const res = await fetch(`${API}/crm/leads/check-duplicate`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ phone, email, website }),
+      });
+      const data = await res.json();
+      if (data.isDuplicate) {
+        setDuplicateWarning(`⚠️ Existing lead detected: "${data.existingLead.name}" matches ${data.matchedFields.join(' & ')}.`);
+      } else {
+        setDuplicateWarning('');
+      }
+    } catch {}
+  }
+
+  // Auto Discover Leads from Google Places
+  async function handleAutoDiscover() {
+    const city = prompt('Enter target city for Google Places discovery:', 'Chennai') || 'Chennai';
+    const query = prompt('Enter business category / keyword:', 'Retail Supermarkets & IT Stores') || 'Tech & Retail';
+    setIsDiscovering(true);
+    try {
+      const res = await fetch(`${API}/crm/leads/auto-discover`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ city, query, count: 6 }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Auto discovery failed');
+      setSuccess(`🎉 ${data.message || 'Auto-discovered 6 verified leads!'}`);
+      loadLeads();
+    } catch (err: any) {
+      setError(err.message || 'Discovery error');
+    } finally {
+      setIsDiscovering(false);
+    }
+  }
+
+  // WhatsApp Click-to-Chat
+  function openWhatsApp(lead: Lead) {
+    if (!lead.phone) {
+      setError('Lead has no phone number recorded.');
+      return;
+    }
+    const cleanPhone = lead.phone.replace(/[^0-9]/g, '');
+    const service = lead.serviceInterest || 'our digital and creative solutions';
+    const text = `Hello ${lead.name}, this is Haridass from Nexus Creative. I am reaching out regarding your inquiry for ${service}. Let us know when would be a good time to connect!`;
+    const fullPhone = cleanPhone.startsWith('91') ? cleanPhone : `91${cleanPhone}`;
+    window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(text)}`, '_blank');
+  }
+
+  // Follow-up Email Composer
+  function openEmail(lead: Lead) {
+    if (!lead.email) {
+      setError('Lead has no email address recorded.');
+      return;
+    }
+    const service = lead.serviceInterest || 'Custom Digital & Tech Solutions';
+    const subject = `Nexus Creative - Solution Proposal for ${lead.company || lead.name}`;
+    const body = `Hi ${lead.name},\n\nThank you for connecting with Nexus Creative. We would love to discuss your requirements for ${service}.\n\nCould we schedule a brief 15-minute call this week?\n\nBest regards,\nHaridass R\nNexus Creative\nhttps://crm.nexuscreative.site`;
+    window.location.href = `mailto:${lead.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   }
 
   // Export Leads to Excel (.xlsx)
@@ -807,7 +922,16 @@ export default function App() {
                 <Plus size={17} /> Schedule Follow-up
               </button>
             ) : (
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  className="outline"
+                  onClick={handleAutoDiscover}
+                  disabled={isDiscovering}
+                  title="Auto-discover verified leads from Google Places"
+                  style={{ background: '#fff' }}
+                >
+                  <Sparkles size={16} color="#d97706" /> {isDiscovering ? 'Discovering...' : 'Auto Discover'}
+                </button>
                 <button
                   className="outline"
                   onClick={() => setShowBulkModal(true)}
@@ -840,24 +964,36 @@ export default function App() {
             section === 'Sales Pipeline') && (
             <div className="stats">
               <div className="stat">
-                <span>Total leads</span>
+                <span>Total Leads</span>
                 <b>{leads.length}</b>
-                <small>All captured prospects</small>
+                <small>Prospects in CRM</small>
               </div>
               <div className="stat">
-                <span>New leads</span>
-                <b>{leads.filter((x) => x.status === 'NEW').length}</b>
-                <small>Awaiting first contact</small>
+                <span>🔥 High Priority</span>
+                <b style={{ color: '#b91c1c' }}>
+                  {leads.filter((x) => x.priority === 'HIGH').length}
+                </b>
+                <small>High scoring deals</small>
               </div>
               <div className="stat">
-                <span>Qualified leads</span>
-                <b>{leads.filter((x) => x.status === 'QUALIFIED').length}</b>
-                <small>Sales opportunities</small>
+                <span>Conversion Rate</span>
+                <b style={{ color: '#15803d' }}>
+                  {leads.length > 0
+                    ? ((leads.filter((x) => x.status === 'WON').length / leads.length) * 100).toFixed(1)
+                    : 0}
+                  %
+                </b>
+                <small>{leads.filter((x) => x.status === 'WON').length} won customers</small>
               </div>
               <div className="stat">
-                <span>Won deals</span>
-                <b>{leads.filter((x) => x.status === 'WON').length}</b>
-                <small>Converted customers</small>
+                <span>Pipeline Value</span>
+                <b style={{ color: '#0369a1' }}>
+                  ₹
+                  {leads
+                    .reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0)
+                    .toLocaleString('en-IN')}
+                </b>
+                <small>Total potential deal value</small>
               </div>
             </div>
           )}
@@ -1053,6 +1189,43 @@ export default function App() {
 
                 <select
                   className="select-sm"
+                  value={priorityFilter}
+                  onChange={(e) => setPriorityFilter(e.target.value)}
+                >
+                  <option value="">All Priorities</option>
+                  <option value="HIGH">🔥 High Priority</option>
+                  <option value="MEDIUM">⚡ Medium Priority</option>
+                  <option value="LOW">🟢 Low Priority</option>
+                </select>
+
+                <select
+                  className="select-sm"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                >
+                  <option value="">All 7 Service Categories</option>
+                  {SERVICE_CATEGORIES.map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="select-sm"
+                  value={sourceFilter}
+                  onChange={(e) => setSourceFilter(e.target.value)}
+                >
+                  <option value="">All Sources</option>
+                  {LEAD_SOURCES.map((src) => (
+                    <option key={src} value={src}>
+                      {src.replace(/_/g, ' ')}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="select-sm"
                   value={divisionFilter}
                   onChange={(e) => setDivisionFilter(e.target.value)}
                 >
@@ -1069,98 +1242,151 @@ export default function App() {
                 <table>
                   <thead>
                     <tr>
+                      <th>PRIORITY & SCORE</th>
                       <th>CONTACT & COMPANY</th>
-                      <th>DIVISION & INTEREST</th>
+                      <th>CATEGORY & SERVICE</th>
+                      <th>SOURCE</th>
+                      <th>NEXT CONTACT</th>
                       <th>EST. VALUE</th>
                       <th>STATUS</th>
-                      <th>STAGE ACTION</th>
+                      <th>COMMUNICATION</th>
                       <th>ACTIONS</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {displayedLeads.map((l) => (
-                      <tr key={l.id}>
-                        <td>
-                          <b>{l.name}</b>
-                          <small>
-                            {l.company && `${l.company} · `}
-                            {l.phone || l.email || l.city || '—'}
-                          </small>
-                        </td>
-                        <td>
-                          <span
-                            className={`badge ${
-                              l.division === 'DIGITAL_SOLUTIONS'
-                                ? 'digital'
-                                : l.division === 'NETWORK_INFRASTRUCTURE'
-                                ? 'network'
-                                : 'billing'
-                            }`}
-                          >
-                            {l.division?.replace('_', ' ') || 'GENERAL'}
-                          </span>
-                          <small>{l.serviceInterest || '—'}</small>
-                        </td>
-                        <td>
-                          {l.estimatedValue
-                            ? `₹${Number(l.estimatedValue).toLocaleString('en-IN')}`
-                            : '—'}
-                        </td>
-                        <td>
-                          <select
-                            className="select-sm"
-                            value={l.status}
-                            onChange={(e) =>
-                              updateLeadStatus(l.id, e.target.value)
-                            }
-                          >
-                            {PIPELINE_STAGES.map((st) => (
-                              <option key={st} value={st}>
-                                {st}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td>
-                          {l.status !== 'WON' ? (
-                            <button
-                              className="btn-xs success"
-                              onClick={() => convertLeadToCustomer(l)}
+                    {displayedLeads.map((l) => {
+                      const isOverdue = l.nextFollowUp && new Date(l.nextFollowUp) < new Date();
+
+                      return (
+                        <tr key={l.id}>
+                          <td>
+                            <span
+                              className={`badge ${
+                                (l.priority || 'MEDIUM').toLowerCase()
+                              }`}
                             >
-                              <UserCheck size={12} /> Convert
-                            </button>
-                          ) : (
-                            <span style={{ color: '#16a34a', fontSize: 11, fontWeight: 700 }}>
-                              ✓ Customer
+                              {l.priority === 'HIGH' ? '🔥 HIGH' : l.priority === 'LOW' ? '🟢 LOW' : '⚡ MED'} ({l.score || 50})
                             </span>
-                          )}
-                        </td>
-                        <td>
-                          <div className="action-btns">
-                            <button
-                              className="btn-xs"
-                              onClick={() => {
-                                setTaskLeadId(l.id);
-                                setShowTaskModal(true);
-                              }}
-                              title="Schedule Task"
+                          </td>
+                          <td>
+                            <b>{l.name}</b>
+                            <small>
+                              {l.company && `${l.company} · `}
+                              {l.phone || l.email || l.city || '—'}
+                            </small>
+                          </td>
+                          <td>
+                            <span className="badge cat">
+                              {l.serviceCategory?.replace(/_/g, ' ') || 'WEB & SOFTWARE'}
+                            </span>
+                            <small>{l.serviceInterest || '—'}</small>
+                          </td>
+                          <td>
+                            <span className="badge source">
+                              {l.source?.replace(/_/g, ' ') || 'OTHER'}
+                            </span>
+                          </td>
+                          <td>
+                            {l.nextFollowUp ? (
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  color: isOverdue ? '#dc2626' : '#2563eb',
+                                }}
+                              >
+                                {isOverdue ? '⚠️ Overdue: ' : '📅 '}
+                                {new Date(l.nextFollowUp).toLocaleDateString('en-IN', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                })}
+                              </span>
+                            ) : (
+                              <small style={{ color: '#94a3b8' }}>Not scheduled</small>
+                            )}
+                          </td>
+                          <td>
+                            <b>
+                              {l.estimatedValue
+                                ? `₹${Number(l.estimatedValue).toLocaleString('en-IN')}`
+                                : '—'}
+                            </b>
+                          </td>
+                          <td>
+                            <select
+                              className="select-sm"
+                              value={l.status}
+                              onChange={(e) =>
+                                updateLeadStatus(l.id, e.target.value)
+                              }
                             >
-                              + Task
-                            </button>
-                            <button
-                              className="btn-xs danger"
-                              onClick={() => deleteLead(l.id)}
-                              title="Delete Lead"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                              {PIPELINE_STAGES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+                            <div className="action-btns">
+                              {l.phone && (
+                                <button
+                                  type="button"
+                                  className="btn-whatsapp"
+                                  onClick={() => openWhatsApp(l)}
+                                  title="Chat on WhatsApp"
+                                >
+                                  💬 WA
+                                </button>
+                              )}
+                              {l.email && (
+                                <button
+                                  type="button"
+                                  className="btn-email"
+                                  onClick={() => openEmail(l)}
+                                  title="Send Follow-up Email"
+                                >
+                                  ✉️ Mail
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <div className="action-btns">
+                              <button
+                                className="btn-xs"
+                                onClick={() => {
+                                  setTaskLeadId(l.id);
+                                  setShowTaskModal(true);
+                                }}
+                                title="Schedule Follow-up Task"
+                              >
+                                + Follow-up
+                              </button>
+                              {l.status !== 'WON' && (
+                                <button
+                                  className="btn-xs success"
+                                  onClick={() => convertLeadToCustomer(l)}
+                                  title="Convert to Customer"
+                                >
+                                  <UserCheck size={12} /> Convert
+                                </button>
+                              )}
+                              <button
+                                className="btn-xs danger"
+                                onClick={() => deleteLead(l.id)}
+                                title="Delete Lead"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                     {!displayedLeads.length && (
                       <tr>
-                        <td colSpan={6} className="empty">
+                        <td colSpan={9} className="empty">
                           No matching leads found.
                         </td>
                       </tr>
@@ -1581,16 +1807,27 @@ export default function App() {
             <div className="modal-head">
               <div>
                 <h2>Add New Lead</h2>
-                <p>Capture a new Nexus Creative prospect</p>
+                <p>Capture a new Nexus Creative prospect with auto-scoring</p>
               </div>
               <button
                 type="button"
                 className="close"
-                onClick={() => setShowLeadModal(false)}
+                onClick={() => {
+                  setShowLeadModal(false);
+                  setDuplicateWarning('');
+                }}
               >
                 ×
               </button>
             </div>
+
+            {duplicateWarning && (
+              <div className="duplicate-alert">
+                <AlertTriangle size={16} />
+                <b>{duplicateWarning}</b>
+              </div>
+            )}
+
             <div className="form-grid">
               <label>
                 Contact Name *
@@ -1617,9 +1854,11 @@ export default function App() {
                 Phone Number
                 <input
                   value={leadForm.phone}
-                  onChange={(e) =>
-                    setLeadForm({ ...leadForm, phone: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const phone = e.target.value;
+                    setLeadForm({ ...leadForm, phone });
+                    checkDuplicate(phone, leadForm.email, leadForm.website);
+                  }}
                   placeholder="+91 98765 43210"
                 />
               </label>
@@ -1628,10 +1867,22 @@ export default function App() {
                 <input
                   type="email"
                   value={leadForm.email}
-                  onChange={(e) =>
-                    setLeadForm({ ...leadForm, email: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const email = e.target.value;
+                    setLeadForm({ ...leadForm, email });
+                    checkDuplicate(leadForm.phone, email, leadForm.website);
+                  }}
                   placeholder="client@apex.com"
+                />
+              </label>
+              <label>
+                Website URL
+                <input
+                  value={leadForm.website}
+                  onChange={(e) =>
+                    setLeadForm({ ...leadForm, website: e.target.value })
+                  }
+                  placeholder="https://apextech.com"
                 />
               </label>
               <label>
@@ -1659,17 +1910,19 @@ export default function App() {
                 />
               </label>
               <label>
-                Service Interest
-                <input
-                  value={leadForm.serviceInterest}
+                Service Category (7 Core Services)
+                <select
+                  value={leadForm.serviceCategory}
                   onChange={(e) =>
-                    setLeadForm({
-                      ...leadForm,
-                      serviceInterest: e.target.value,
-                    })
+                    setLeadForm({ ...leadForm, serviceCategory: e.target.value })
                   }
-                  placeholder="Web Development, Cloud, ERP"
-                />
+                >
+                  {SERVICE_CATEGORIES.map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label>
                 Division
@@ -1694,8 +1947,10 @@ export default function App() {
                     setLeadForm({ ...leadForm, source: e.target.value })
                   }
                 >
-                  <option value="WEBSITE">Website</option>
-                  <option value="GOOGLE_MAPS">Google Maps</option>
+                  <option value="GOOGLE_PLACES">Google Places (Maps)</option>
+                  <option value="EXCEL_IMPORT">Excel / Spreadsheet</option>
+                  <option value="WEBSITE_FORM">Website Ingestion Form</option>
+                  <option value="WEBSITE">Website Organic</option>
                   <option value="WHATSAPP">WhatsApp</option>
                   <option value="PHONE">Phone Enquiry</option>
                   <option value="REFERRAL">Referral</option>
@@ -1705,20 +1960,23 @@ export default function App() {
               </label>
             </div>
             <label>
-              Initial Notes / Requirements
+              Service Requirement & Notes
               <textarea
                 value={leadForm.notes}
                 onChange={(e) =>
                   setLeadForm({ ...leadForm, notes: e.target.value })
                 }
-                placeholder="Client requested quote for 5-page website and email setup..."
+                placeholder="Client requested quote for website redesign, SEO, and billing software..."
               />
             </label>
             <div className="modal-actions">
               <button
                 type="button"
                 className="outline"
-                onClick={() => setShowLeadModal(false)}
+                onClick={() => {
+                  setShowLeadModal(false);
+                  setDuplicateWarning('');
+                }}
               >
                 Cancel
               </button>

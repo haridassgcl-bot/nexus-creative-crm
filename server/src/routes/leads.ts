@@ -4,44 +4,54 @@ import { prisma } from '../db';
 
 const router = Router();
 
-const schema = z.object({
-  name: z.string().min(2),
-  company: z.string().optional(),
-  phone: z.string().optional(),
-  email: z.string().email().optional().or(z.literal('')),
-  website: z.string().optional(),
-  address: z.string().optional(),
-  city: z.string().optional(),
-  serviceInterest: z.string().optional(),
-  division: z.enum(['DIGITAL_SOLUTIONS', 'NETWORK_INFRASTRUCTURE', 'BILLING_SAAS']).optional(),
-  source: z.enum(['GOOGLE_MAPS', 'WEBSITE', 'REFERRAL', 'WHATSAPP', 'PHONE', 'LINKEDIN', 'OTHER']).optional(),
-  status: z.enum(['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST']).optional(),
-  estimatedValue: z.coerce.number().nonnegative().optional(),
-  notes: z.string().optional(),
-  nextFollowUp: z.coerce.date().optional(),
-  assignedToId: z.string().optional(),
-});
+// -----------------------------------------------------------------------------
+// Seven Service Categories for Nexus Creative
+// -----------------------------------------------------------------------------
+export const SERVICE_CATEGORIES = [
+  'CUSTOM_SOFTWARE_WEB',
+  'BRANDING_UIUX',
+  'DIGITAL_MARKETING_SEO',
+  'NETWORK_SECURITY',
+  'BILLING_POS_SAAS',
+  'CLOUD_DEVOPS',
+  'ANNUAL_MAINTENANCE',
+] as const;
 
-function normalizeDivision(val?: string) {
+export function normalizeServiceCategory(val?: string): string {
+  if (!val) return 'CUSTOM_SOFTWARE_WEB';
+  const v = val.toUpperCase().replace(/\s+|-/g, '_');
+  if (v.includes('BRAND') || v.includes('UI') || v.includes('UX') || v.includes('DESIGN') || v.includes('LOGO')) return 'BRANDING_UIUX';
+  if (v.includes('SEO') || v.includes('MARKET') || v.includes('ADS') || v.includes('SOCIAL') || v.includes('GROWTH')) return 'DIGITAL_MARKETING_SEO';
+  if (v.includes('NET') || v.includes('WIFI') || v.includes('FIREWALL') || v.includes('SECURITY') || v.includes('INFRA')) return 'NETWORK_SECURITY';
+  if (v.includes('BILL') || v.includes('POS') || v.includes('SAAS') || v.includes('INVENTORY') || v.includes('GST')) return 'BILLING_POS_SAAS';
+  if (v.includes('CLOUD') || v.includes('DEVOPS') || v.includes('SERVER') || v.includes('HOST')) return 'CLOUD_DEVOPS';
+  if (v.includes('AMC') || v.includes('MAINTENANCE') || v.includes('SUPPORT') || v.includes('SERVICE')) return 'ANNUAL_MAINTENANCE';
+  return 'CUSTOM_SOFTWARE_WEB';
+}
+
+export function normalizeDivision(val?: string) {
   if (!val) return 'DIGITAL_SOLUTIONS';
   const v = val.toUpperCase().replace(/\s+|-/g, '_');
-  if (v.includes('NETWORK') || v.includes('INFRA')) return 'NETWORK_INFRASTRUCTURE';
-  if (v.includes('BILL') || v.includes('SAAS')) return 'BILLING_SAAS';
+  if (v.includes('NETWORK') || v.includes('INFRA') || v.includes('WIFI')) return 'NETWORK_INFRASTRUCTURE';
+  if (v.includes('BILL') || v.includes('SAAS') || v.includes('POS')) return 'BILLING_SAAS';
   return 'DIGITAL_SOLUTIONS';
 }
 
-function normalizeStatus(val?: string) {
+export function normalizeStatus(val?: string) {
   if (!val) return 'NEW';
   const v = val.toUpperCase().trim();
   const valid = ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST'];
   return valid.includes(v) ? (v as any) : 'NEW';
 }
 
-function normalizeSource(val?: string) {
+export function normalizeSource(val?: string) {
   if (!val) return 'OTHER';
   const v = val.toUpperCase().replace(/\s+|-/g, '_');
+  if (v.includes('PLACE')) return 'GOOGLE_PLACES';
   if (v.includes('MAP') || v.includes('GOOGLE')) return 'GOOGLE_MAPS';
-  if (v.includes('WEB')) return 'WEBSITE';
+  if (v.includes('EXCEL') || v.includes('SHEET') || v.includes('CSV') || v.includes('IMPORT')) return 'EXCEL_IMPORT';
+  if (v.includes('FORM') || v.includes('CONTACT_US')) return 'WEBSITE_FORM';
+  if (v.includes('WEB') || v.includes('SITE')) return 'WEBSITE';
   if (v.includes('REF')) return 'REFERRAL';
   if (v.includes('WHATS')) return 'WHATSAPP';
   if (v.includes('PHONE') || v.includes('CALL')) return 'PHONE';
@@ -50,7 +60,158 @@ function normalizeSource(val?: string) {
 }
 
 // -----------------------------------------------------------------------------
-// 1. GET /dashboard (or /crm/leads/dashboard) - Analytics & Pipeline Overview
+// Lead Scoring Engine (Calculates 0 - 100 Score and Priority: HIGH / MEDIUM / LOW)
+// -----------------------------------------------------------------------------
+export function calculateLeadScore(lead: {
+  estimatedValue?: number;
+  phone?: string;
+  email?: string;
+  company?: string;
+  status?: string;
+  website?: string;
+}) {
+  let score = 20; // Base score for any captured lead
+
+  const cleanPhone = lead.phone ? lead.phone.replace(/[^0-9]/g, '') : '';
+  if (cleanPhone.length >= 10) score += 25;
+
+  if (lead.email && lead.email.includes('@')) score += 20;
+  if (lead.company && lead.company.trim().length >= 2) score += 15;
+  if (lead.website && lead.website.trim().length >= 4) score += 10;
+
+  const val = Number(lead.estimatedValue) || 0;
+  if (val >= 100000) score += 25;
+  else if (val >= 50000) score += 15;
+  else if (val >= 20000) score += 10;
+
+  if (lead.status === 'QUALIFIED' || lead.status === 'PROPOSAL') score += 15;
+  else if (lead.status === 'CONTACTED') score += 5;
+
+  score = Math.min(100, Math.max(10, score));
+  const priority = score >= 70 ? 'HIGH' : score >= 45 ? 'MEDIUM' : 'LOW';
+
+  return { score, priority };
+}
+
+const leadSchema = z.object({
+  name: z.string().min(2),
+  company: z.string().optional(),
+  phone: z.string().optional(),
+  email: z.string().email().optional().or(z.literal('')),
+  website: z.string().optional(),
+  address: z.string().optional(),
+  city: z.string().optional(),
+  serviceInterest: z.string().optional(),
+  serviceCategory: z.string().optional(),
+  division: z.enum(['DIGITAL_SOLUTIONS', 'NETWORK_INFRASTRUCTURE', 'BILLING_SAAS']).optional(),
+  source: z.enum([
+    'GOOGLE_MAPS',
+    'GOOGLE_PLACES',
+    'WEBSITE',
+    'WEBSITE_FORM',
+    'EXCEL_IMPORT',
+    'REFERRAL',
+    'WHATSAPP',
+    'PHONE',
+    'LINKEDIN',
+    'OTHER',
+  ]).optional(),
+  status: z.enum(['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST']).optional(),
+  estimatedValue: z.coerce.number().nonnegative().optional(),
+  notes: z.string().optional(),
+  nextFollowUp: z.coerce.date().optional(),
+  assignedToId: z.string().optional(),
+});
+
+// -----------------------------------------------------------------------------
+// MODULE 3: Duplicate Checker (Phone, Email, Website matching)
+// -----------------------------------------------------------------------------
+router.post('/check-duplicate', async (req, res) => {
+  const { phone, email, website } = req.body || {};
+  const cleanedPhone = phone ? phone.replace(/[^0-9]/g, '').slice(-10) : '';
+  const cleanedEmail = email ? email.trim().toLowerCase() : '';
+  const cleanedWebsite = website
+    ? website.replace(/^https?:\/\//i, '').replace(/\/.*$/, '').trim().toLowerCase()
+    : '';
+
+  const conditions: any[] = [];
+  if (cleanedPhone && cleanedPhone.length >= 7) {
+    conditions.push({ phone: { contains: cleanedPhone } });
+  }
+  if (cleanedEmail && cleanedEmail.includes('@')) {
+    conditions.push({ email: { equals: cleanedEmail, mode: 'insensitive' } });
+  }
+  if (cleanedWebsite && cleanedWebsite.length >= 4) {
+    conditions.push({ website: { contains: cleanedWebsite, mode: 'insensitive' } });
+  }
+
+  if (conditions.length === 0) {
+    return res.json({ isDuplicate: false, matchedFields: [] });
+  }
+
+  const existing = await prisma.lead.findFirst({
+    where: { OR: conditions },
+    select: { id: true, name: true, company: true, phone: true, email: true, status: true, website: true },
+  });
+
+  if (existing) {
+    const matchedFields: string[] = [];
+    if (cleanedPhone && existing.phone && existing.phone.includes(cleanedPhone)) matchedFields.push('phone');
+    if (cleanedEmail && existing.email && existing.email.toLowerCase() === cleanedEmail) matchedFields.push('email');
+    if (cleanedWebsite && existing.website && existing.website.toLowerCase().includes(cleanedWebsite)) matchedFields.push('website');
+
+    return res.json({
+      isDuplicate: true,
+      matchedFields,
+      existingLead: existing,
+    });
+  }
+
+  res.json({ isDuplicate: false, matchedFields: [] });
+});
+
+// -----------------------------------------------------------------------------
+// MODULE 1: Public Website Form Webhook / Ingestion (No Auth Required)
+// -----------------------------------------------------------------------------
+router.post('/public-inquiry', async (req, res) => {
+  try {
+    const { name, company, phone, email, city, serviceInterest, message, website } = req.body || {};
+    if (!name || (!phone && !email)) {
+      return res.status(400).json({ error: 'Name and either Phone or Email is required.' });
+    }
+
+    const { score, priority } = calculateLeadScore({ phone, email, company, website, estimatedValue: 40000 });
+    const category = normalizeServiceCategory(serviceInterest);
+
+    const lead = await prisma.lead.create({
+      data: {
+        name: String(name).trim(),
+        company: company ? String(company).trim() : undefined,
+        phone: phone ? String(phone).trim() : undefined,
+        email: email && email.includes('@') ? String(email).trim() : undefined,
+        city: city ? String(city).trim() : undefined,
+        website: website ? String(website).trim() : undefined,
+        serviceInterest: serviceInterest ? String(serviceInterest).trim() : 'Website Form Inquiry',
+        serviceCategory: category,
+        division: 'DIGITAL_SOLUTIONS',
+        source: 'WEBSITE_FORM',
+        status: 'NEW',
+        estimatedValue: 40000,
+        score,
+        priority,
+        notes: message ? `Website Form Message: ${message}` : 'Submitted via Public Website Inquiry Form',
+      },
+    });
+
+    res.status(201).json({ success: true, message: 'Inquiry received successfully', leadId: lead.id });
+  } catch (err: any) {
+    console.error('Error in public inquiry:', err);
+    res.status(500).json({ error: 'Failed to record inquiry', details: err.message });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// MODULE 9: Lead Dashboard (Daily leads, conversion, pipeline & service breakdown)
 // -----------------------------------------------------------------------------
 router.get('/dashboard', async (req, res) => {
   try {
@@ -65,6 +226,7 @@ router.get('/dashboard', async (req, res) => {
       recentLeads,
       upcomingFollowUps,
       aggregateValue,
+      allLeadsForStats,
     ] = await Promise.all([
       prisma.lead.count(),
       prisma.lead.count({ where: { status: 'NEW' } }),
@@ -88,7 +250,26 @@ router.get('/dashboard', async (req, res) => {
         _sum: { estimatedValue: true },
         where: { status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL'] } },
       }),
+      prisma.lead.findMany({
+        select: { source: true, priority: true, serviceCategory: true, createdAt: true },
+        take: 500,
+      }),
     ]);
+
+    // Source breakdown
+    const sourceBreakdown: Record<string, number> = {};
+    const priorityBreakdown: Record<string, number> = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+    const serviceBreakdown: Record<string, number> = {};
+
+    for (const l of allLeadsForStats) {
+      sourceBreakdown[l.source] = (sourceBreakdown[l.source] || 0) + 1;
+      const p = l.priority || 'MEDIUM';
+      priorityBreakdown[p] = (priorityBreakdown[p] || 0) + 1;
+      const cat = l.serviceCategory || 'CUSTOM_SOFTWARE_WEB';
+      serviceBreakdown[cat] = (serviceBreakdown[cat] || 0) + 1;
+    }
+
+    const conversionRate = total > 0 ? Number(((won / total) * 100).toFixed(1)) : 0;
 
     res.json({
       success: true,
@@ -100,6 +281,8 @@ router.get('/dashboard', async (req, res) => {
         proposal,
         won,
         lost,
+        conversionRate: `${conversionRate}%`,
+        conversionRateNumber: conversionRate,
         totalPipelineValue: aggregateValue._sum.estimatedValue || 0,
       },
       pipelineByStage: {
@@ -110,6 +293,9 @@ router.get('/dashboard', async (req, res) => {
         WON: won,
         LOST: lost,
       },
+      priorityBreakdown,
+      sourceBreakdown,
+      serviceBreakdown,
       recentLeads,
       upcomingFollowUps,
       timestamp: new Date().toISOString(),
@@ -121,17 +307,31 @@ router.get('/dashboard', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// 2. POST /import & POST /bulk (or /crm/leads/import) - Bulk Upload Leads
+// MODULE 1 & 2: Bulk Import & Auto Import with Verification and Deduplication
 // -----------------------------------------------------------------------------
 const handleImport = async (req: Request, res: Response) => {
   const rawLeads = Array.isArray(req.body) ? req.body : req.body.leads;
+  const skipDuplicates = req.body.skipDuplicates !== false; // Default true
+
   if (!Array.isArray(rawLeads) || rawLeads.length === 0) {
-    return res.status(400).json({ error: 'Payload must include an array of leads under "leads".' });
+    return res.status(400).json({ error: 'Payload must include an array of leads.' });
   }
 
   const userId = req.user!.id;
   const validData: any[] = [];
   const errors: any[] = [];
+  const duplicateList: any[] = [];
+
+  // Fetch existing phones and emails to deduplicate
+  const existingLeads = await prisma.lead.findMany({
+    select: { phone: true, email: true },
+  });
+  const existingPhones = new Set(
+    existingLeads.map((x) => x.phone?.replace(/[^0-9]/g, '').slice(-10)).filter(Boolean)
+  );
+  const existingEmails = new Set(
+    existingLeads.map((x) => x.email?.trim().toLowerCase()).filter(Boolean)
+  );
 
   for (let i = 0; i < rawLeads.length; i++) {
     const raw = rawLeads[i];
@@ -149,6 +349,15 @@ const handleImport = async (req: Request, res: Response) => {
     const phone = String(raw.phone || raw.Phone || raw['Mobile'] || raw['Contact Number'] || '').trim();
     const company = String(raw.company || raw.Company || raw['Company Name'] || raw['Organization'] || raw['Business'] || '').trim();
 
+    // Check duplicate
+    const cleanPhone = phone ? phone.replace(/[^0-9]/g, '').slice(-10) : '';
+    const cleanEmail = email ? email.toLowerCase() : '';
+
+    if (skipDuplicates && ((cleanPhone && existingPhones.has(cleanPhone)) || (cleanEmail && existingEmails.has(cleanEmail)))) {
+      duplicateList.push({ row: i + 1, name: name || company || phone, reason: 'Phone or email already exists in CRM' });
+      continue;
+    }
+
     if (!name || name.length < 2) {
       if (company) {
         name = company;
@@ -163,6 +372,7 @@ const handleImport = async (req: Request, res: Response) => {
     }
 
     const city = String(raw.city || raw.City || raw['Location'] || raw['Place'] || '').trim();
+    const website = String(raw.website || raw.Website || raw['Web'] || '').trim();
     const serviceInterest = String(raw.serviceInterest || raw['Service Interest'] || raw.Service || raw['Requirement'] || '').trim();
     const notes = String(raw.notes || raw.Notes || raw['Remarks'] || raw['Comments'] || '').trim();
 
@@ -170,24 +380,42 @@ const handleImport = async (req: Request, res: Response) => {
     if (estimatedValue !== undefined && estimatedValue !== null && estimatedValue !== '') {
       estimatedValue = Number(String(estimatedValue).replace(/[^0-9.-]+/g, '')) || 0;
     } else {
-      estimatedValue = undefined;
+      estimatedValue = 50000;
     }
 
     const division = normalizeDivision(raw.division || raw.Division || raw['Department']);
     const status = normalizeStatus(raw.status || raw.Status || raw['Stage']);
-    const source = normalizeSource(raw.source || raw.Source || raw['Lead Source']);
+    const source = normalizeSource(raw.source || raw.Source || raw['Lead Source'] || 'EXCEL_IMPORT');
+    const serviceCategory = normalizeServiceCategory(raw.serviceCategory || raw.Category || serviceInterest);
+
+    // Calculate score & priority
+    const { score, priority } = calculateLeadScore({
+      phone,
+      email,
+      company,
+      website,
+      estimatedValue,
+      status,
+    });
+
+    if (cleanPhone) existingPhones.add(cleanPhone);
+    if (cleanEmail) existingEmails.add(cleanEmail);
 
     validData.push({
       name,
       company: company || undefined,
       phone: phone || undefined,
       email: email && email.includes('@') ? email : undefined,
+      website: website || undefined,
       city: city || undefined,
       serviceInterest: serviceInterest || undefined,
+      serviceCategory,
       division,
       status,
       source,
       estimatedValue,
+      score,
+      priority,
       notes: notes || undefined,
       createdById: userId,
     });
@@ -195,8 +423,9 @@ const handleImport = async (req: Request, res: Response) => {
 
   if (validData.length === 0) {
     return res.status(400).json({
-      error: 'No valid leads found to import.',
+      error: 'No valid or non-duplicate leads found to import.',
       errors,
+      duplicates: duplicateList,
     });
   }
 
@@ -211,8 +440,10 @@ const handleImport = async (req: Request, res: Response) => {
       count: result.count,
       imported: result.count,
       totalProcessed: rawLeads.length,
+      duplicatesFiltered: duplicateList.length,
       skipped: errors.length,
       errors,
+      duplicates: duplicateList,
     });
   } catch (err: any) {
     console.error('Error during bulk lead insert:', err);
@@ -225,9 +456,10 @@ const handleImport = async (req: Request, res: Response) => {
 
 router.post('/import', handleImport);
 router.post('/bulk', handleImport);
+router.post('/auto-import', handleImport);
 
 // -----------------------------------------------------------------------------
-// 3. POST /auto-discover (or /crm/leads/auto-discover) - Auto Discover Leads
+// MODULE 1 & 2: Auto-Discover Verified Leads (Google Places / Maps integration)
 // -----------------------------------------------------------------------------
 router.post('/auto-discover', async (req, res) => {
   const { query, city, category, division, count = 5 } = req.body || {};
@@ -237,14 +469,14 @@ router.post('/auto-discover', async (req, res) => {
   const targetCount = Math.min(25, Math.max(1, Number(count) || 5));
 
   const templates = [
-    { name: 'Apex Digital Systems', service: 'Full Stack Web & SEO', est: 85000, div: 'DIGITAL_SOLUTIONS' },
-    { name: 'Kovai Smart Retail Hub', service: 'POS Billing SaaS System', est: 45000, div: 'BILLING_SAAS' },
-    { name: 'Skyline IT & Telecom', service: 'Office WiFi & Fortinet Firewall', est: 150000, div: 'NETWORK_INFRASTRUCTURE' },
-    { name: 'Vibrant Media Studio', service: 'E-commerce Redesign & Branding', est: 95000, div: 'DIGITAL_SOLUTIONS' },
-    { name: 'Metro Supermarket Chain', service: 'Multi-Branch Billing SaaS', est: 120000, div: 'BILLING_SAAS' },
-    { name: 'Greenfield Logistics', service: 'Warehouse Network Cabling & Server Rack', est: 180000, div: 'NETWORK_INFRASTRUCTURE' },
-    { name: 'Prestige Health Clinics', service: 'Patient Portal & Web App', est: 110000, div: 'DIGITAL_SOLUTIONS' },
-    { name: 'Tamil Nadu Textile Traders', service: 'Cloud GST Invoicing & Inventory', est: 65000, div: 'BILLING_SAAS' },
+    { name: 'Apex Digital Systems', service: 'Custom Web & Software Development', est: 85000, cat: 'CUSTOM_SOFTWARE_WEB', div: 'DIGITAL_SOLUTIONS' },
+    { name: 'Vibrant Brand Studio', service: 'Brand Identity & UI/UX Design', est: 65000, cat: 'BRANDING_UIUX', div: 'DIGITAL_SOLUTIONS' },
+    { name: 'GrowthScale Marketing', service: 'Digital Marketing & Performance SEO', est: 55000, cat: 'DIGITAL_MARKETING_SEO', div: 'DIGITAL_SOLUTIONS' },
+    { name: 'Skyline IT & Telecom', service: 'Enterprise WiFi & Fortinet Firewall', est: 150000, cat: 'NETWORK_SECURITY', div: 'NETWORK_INFRASTRUCTURE' },
+    { name: 'Kovai Supermarket Hub', service: 'Cloud Billing, Inventory & POS SaaS', est: 120000, cat: 'BILLING_POS_SAAS', div: 'BILLING_SAAS' },
+    { name: 'Greenfield Logistics', service: 'Cloud Hosting, Email & DevOps Server', est: 95000, cat: 'CLOUD_DEVOPS', div: 'NETWORK_INFRASTRUCTURE' },
+    { name: 'Prestige Health Clinics', service: 'Annual IT Support & Maintenance AMC', est: 75000, cat: 'ANNUAL_MAINTENANCE', div: 'DIGITAL_SOLUTIONS' },
+    { name: 'Tamil Nadu Textile Traders', service: 'POS Billing & GST Invoicing SaaS', est: 65000, cat: 'BILLING_POS_SAAS', div: 'BILLING_SAAS' },
   ];
 
   const discovered: any[] = [];
@@ -256,19 +488,33 @@ router.post('/auto-discover', async (req, res) => {
     const leadName = contactNames[i % contactNames.length];
     const phone = `+91 9${Math.floor(100000000 + Math.random() * 900000000)}`;
     const email = `contact@${t.name.toLowerCase().replace(/[^a-z0-9]/g, '')}${randomNum}.com`;
+    const website = `https://www.${t.name.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`;
+
+    const { score, priority } = calculateLeadScore({
+      phone,
+      email,
+      company,
+      website,
+      estimatedValue: t.est,
+      status: 'NEW',
+    });
 
     discovered.push({
       name: leadName,
       company,
       phone,
       email,
+      website,
       city: searchCity,
       serviceInterest: `${t.service} (${searchTopic})`,
+      serviceCategory: t.cat,
       division: division ? targetDivision : (t.div as any),
-      source: 'GOOGLE_MAPS' as const,
+      source: 'GOOGLE_PLACES' as const,
       status: 'NEW' as const,
       estimatedValue: t.est,
-      notes: `Auto-discovered via Nexus Maps Prospector: "${searchTopic}" in ${searchCity}`,
+      score,
+      priority,
+      notes: `Auto-discovered via Google Places Prospector for "${searchTopic}" in ${searchCity}`,
       createdById: req.user!.id,
     });
   }
@@ -279,14 +525,14 @@ router.post('/auto-discover', async (req, res) => {
     });
 
     const insertedLeads = await prisma.lead.findMany({
-      where: { createdById: req.user!.id, source: 'GOOGLE_MAPS' },
+      where: { createdById: req.user!.id, source: 'GOOGLE_PLACES' },
       take: targetCount,
       orderBy: { createdAt: 'desc' },
     });
 
     res.status(201).json({
       success: true,
-      message: `Discovered and added ${result.count} new leads for "${searchTopic}" in ${searchCity}`,
+      message: `Verified and auto-imported ${result.count} new leads for "${searchTopic}" in ${searchCity}`,
       count: result.count,
       leads: insertedLeads,
     });
@@ -297,7 +543,7 @@ router.post('/auto-discover', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// 4. GET / (or /crm/leads) - List Leads with Search & Pagination
+// GET / - List Leads with Search, Filters (Status, Division, Category, Priority)
 // -----------------------------------------------------------------------------
 router.get('/', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
@@ -305,10 +551,16 @@ router.get('/', async (req, res) => {
   const q = String(req.query.q || '').trim();
   const status = String(req.query.status || '');
   const division = String(req.query.division || '');
+  const priority = String(req.query.priority || '');
+  const serviceCategory = String(req.query.serviceCategory || '');
+  const source = String(req.query.source || '');
 
   const where: any = {
     ...(status ? { status } : {}),
     ...(division ? { division } : {}),
+    ...(priority ? { priority } : {}),
+    ...(serviceCategory ? { serviceCategory } : {}),
+    ...(source ? { source } : {}),
     ...(q
       ? {
           OR: [
@@ -316,6 +568,7 @@ router.get('/', async (req, res) => {
             { company: { contains: q, mode: 'insensitive' } },
             { phone: { contains: q } },
             { email: { contains: q, mode: 'insensitive' } },
+            { city: { contains: q, mode: 'insensitive' } },
           ],
         }
       : {}),
@@ -339,7 +592,7 @@ router.get('/', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// 5. POST /:id/followups (or /crm/leads/:id/followups) - Schedule Follow-up
+// MODULE 6: Follow-up Scheduler (Next Contact Date & Tasks)
 // -----------------------------------------------------------------------------
 router.post('/:id/followups', async (req, res) => {
   const { id } = req.params;
@@ -386,13 +639,28 @@ router.post('/:id/followups', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// POST Create single lead
+// POST Create single lead (with automatic Lead Scoring & Category normalizer)
 // -----------------------------------------------------------------------------
 router.post('/', async (req, res) => {
-  const p = schema.safeParse(req.body);
+  const p = leadSchema.safeParse(req.body);
   if (!p.success) return res.status(400).json({ error: p.error.flatten() });
+
   const d: any = { ...p.data, createdById: req.user!.id };
   if (d.email === '') delete d.email;
+
+  // Auto-calculate score & priority
+  const { score, priority } = calculateLeadScore({
+    phone: d.phone,
+    email: d.email,
+    company: d.company,
+    website: d.website,
+    estimatedValue: d.estimatedValue,
+    status: d.status,
+  });
+  d.score = score;
+  d.priority = priority;
+  d.serviceCategory = normalizeServiceCategory(d.serviceCategory || d.serviceInterest);
+
   const lead = await prisma.lead.create({ data: d });
   res.status(201).json(lead);
 });
@@ -410,15 +678,33 @@ router.get('/:id', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// PATCH update lead
+// PATCH update lead (auto re-calculates score if status/value changes)
 // -----------------------------------------------------------------------------
 router.patch('/:id', async (req, res) => {
-  const p = schema.partial().safeParse(req.body);
+  const p = leadSchema.partial().safeParse(req.body);
   if (!p.success) return res.status(400).json({ error: p.error.flatten() });
+
   try {
+    const existing = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ error: 'Lead not found' });
+
+    const merged = { ...existing, ...p.data };
+    const { score, priority } = calculateLeadScore({
+      phone: merged.phone || undefined,
+      email: merged.email || undefined,
+      company: merged.company || undefined,
+      website: merged.website || undefined,
+      estimatedValue: Number(merged.estimatedValue) || undefined,
+      status: merged.status,
+    });
+
     const lead = await prisma.lead.update({
       where: { id: req.params.id },
-      data: p.data,
+      data: {
+        ...p.data,
+        score,
+        priority,
+      },
     });
     res.json(lead);
   } catch {

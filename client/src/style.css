@@ -43,3 +43,22 @@
 .task-meta{display:flex;gap:12px;align-items:center;font-size:11px;color:#64748b}
 .task-due{display:flex;align-items:center;gap:4px;font-weight:600}
 .task-due.overdue{color:#dc2626}
+
+/* Priority & Lead Scoring Badges */
+.badge.high{background:#fee2e2;color:#b91c1c;border:1px solid #fecaca}
+.badge.medium{background:#fef3c7;color:#b45309;border:1px solid #fde68a}
+.badge.low{background:#f1f5f9;color:#475569;border:1px solid #e2e8f0}
+
+/* Service Category Badges */
+.badge.cat{background:#eff6ff;color:#1d4ed8;font-size:9px;border-radius:4px}
+.badge.source{background:#f8fafc;color:#64748b;border:1px solid #cbd5e1;font-size:9px}
+
+/* Communication action buttons: WhatsApp & Email */
+.btn-whatsapp{background:#22c55e;color:#fff;border:0;border-radius:5px;padding:5px 9px;font:600 11px 'DM Sans';display:inline-flex;align-items:center;gap:5px;cursor:pointer;text-decoration:none;transition:background 0.15s}
+.btn-whatsapp:hover{background:#16a34a}
+.btn-email{background:#0284c7;color:#fff;border:0;border-radius:5px;padding:5px 9px;font:600 11px 'DM Sans';display:inline-flex;align-items:center;gap:5px;cursor:pointer;text-decoration:none;transition:background 0.15s}
+.btn-email:hover{background:#0369a1}
+
+/* Duplicate Checker Warning */
+.duplicate-alert{background:#fffbeb;border:1px solid #fde68a;padding:10px 14px;border-radius:8px;color:#92400e;font-size:12px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.duplicate-alert b{color:#78350f}

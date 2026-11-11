@@ -58,7 +58,7 @@ app.get('/health', (_req, res) => {
 
   res.json({
     status: 'ok',
-    version: '1.0.9',
+    version: '1.1.0',
     service: 'Nexus Creative CRM API',
     databaseTarget: sanitizedTarget,
     timestamp: new Date().toISOString(),

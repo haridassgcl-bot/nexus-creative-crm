@@ -26,7 +26,10 @@ enum LeadStatus {
 
 enum LeadSource {
   GOOGLE_MAPS
+  GOOGLE_PLACES
   WEBSITE
+  WEBSITE_FORM
+  EXCEL_IMPORT
   REFERRAL
   WHATSAPP
   PHONE
@@ -85,6 +88,9 @@ model Lead {
   source          LeadSource   @default(OTHER)
   status          LeadStatus   @default(NEW)
   estimatedValue  Decimal?     @db.Decimal(12, 2)
+  score           Int?         @default(50)
+  priority        String?      @default("MEDIUM")
+  serviceCategory String?
   notes           String?
   nextFollowUp    DateTime?
   assignedToId    String?
