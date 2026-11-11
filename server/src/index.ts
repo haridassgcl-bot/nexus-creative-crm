@@ -58,7 +58,7 @@ app.get('/health', (_req, res) => {
 
   res.json({
     status: 'ok',
-    version: '1.0.8',
+    version: '1.0.9',
     service: 'Nexus Creative CRM API',
     databaseTarget: sanitizedTarget,
     timestamp: new Date().toISOString(),
@@ -68,6 +68,7 @@ app.get('/health', (_req, res) => {
 // API Routes
 app.use('/api/v1/auth', auth);
 app.use('/api/v1/leads', requireAuth, leads);
+app.use('/api/v1/crm/leads', requireAuth, leads);
 app.use('/api/v1/customers', requireAuth, customers);
 app.use('/api/v1/tasks', requireAuth, tasks);
 

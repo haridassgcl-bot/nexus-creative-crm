@@ -498,7 +498,7 @@ export default function App() {
     setError('');
 
     try {
-      const res = await fetch(`${API}/leads/bulk`, {
+      const res = await fetch(`${API}/crm/leads/import`, {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({ leads: bulkRows }),
