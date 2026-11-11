@@ -25,7 +25,11 @@ import {
   Phone,
   Mail,
   Building,
+  Download,
+  Upload,
+  FileSpreadsheet,
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 const API =
   import.meta.env.VITE_API_URL ||
@@ -101,9 +105,15 @@ export default function App() {
 
   // Modals
   const [showLeadModal, setShowLeadModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [taskLeadId, setTaskLeadId] = useState('');
+
+  // Bulk Upload states
+  const [bulkRows, setBulkRows] = useState<any[]>([]);
+  const [bulkFileName, setBulkFileName] = useState('');
+  const [isImporting, setIsImporting] = useState(false);
 
   // Form states
   const [leadForm, setLeadForm] = useState({
@@ -273,6 +283,177 @@ export default function App() {
     });
     setSuccess('Lead added successfully');
     loadLeads();
+  }
+
+  // Export Leads to Excel (.xlsx)
+  function exportLeadsToExcel() {
+    if (!leads.length) {
+      setError('No leads available to export.');
+      return;
+    }
+
+    const exportData = leads.map((l, idx) => ({
+      'S.No': idx + 1,
+      'Lead Name': l.name,
+      'Company Name': l.company || '',
+      'Phone': l.phone || '',
+      'Email': l.email || '',
+      'City': l.city || '',
+      'Service Interest': l.serviceInterest || '',
+      'Division': l.division || 'DIGITAL_SOLUTIONS',
+      'Status': l.status,
+      'Estimated Value (INR)': l.estimatedValue || 0,
+      'Lead Source': l.source || 'OTHER',
+      'Notes': l.notes || '',
+      'Created Date': new Date(l.createdAt).toLocaleDateString('en-IN'),
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+    worksheet['!cols'] = [
+      { wch: 6 },
+      { wch: 22 },
+      { wch: 24 },
+      { wch: 16 },
+      { wch: 26 },
+      { wch: 16 },
+      { wch: 24 },
+      { wch: 24 },
+      { wch: 14 },
+      { wch: 20 },
+      { wch: 16 },
+      { wch: 30 },
+      { wch: 14 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Leads');
+    const dateStr = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(workbook, `Nexus_Leads_Export_${dateStr}.xlsx`);
+    setSuccess(`Exported ${leads.length} leads to Excel!`);
+  }
+
+  // Download Sample Excel Template
+  function downloadTemplate() {
+    const templateData = [
+      {
+        'Lead Name': 'Aravind Swaminathan',
+        'Company Name': 'Apex Media Solutions',
+        'Phone': '+91 98401 23456',
+        'Email': 'aravind@apexmedia.in',
+        'City': 'Chennai',
+        'Service Interest': 'Full Website Redesign & SEO',
+        'Division': 'DIGITAL_SOLUTIONS',
+        'Status': 'NEW',
+        'Estimated Value': 75000,
+        'Source': 'WEBSITE',
+        'Notes': 'Interested in 10-page dynamic portal with payment gateway',
+      },
+      {
+        'Lead Name': 'Kavitha Ramesh',
+        'Company Name': 'Nexus Infotech',
+        'Phone': '+91 99402 34567',
+        'Email': 'kavitha@nexusinfo.com',
+        'City': 'Coimbatore',
+        'Service Interest': 'Office WiFi & Firewall Setup',
+        'Division': 'NETWORK_INFRASTRUCTURE',
+        'Status': 'CONTACTED',
+        'Estimated Value': 120000,
+        'Source': 'GOOGLE_MAPS',
+        'Notes': 'Needs Fortinet firewall and 6 Ubiquiti access points',
+      },
+      {
+        'Lead Name': 'Siddharth Menon',
+        'Company Name': 'Kovai Retail Supermarket',
+        'Phone': '+91 94433 11223',
+        'Email': 'sid@kovairetail.in',
+        'City': 'Madurai',
+        'Service Interest': 'POS Billing & GST Invoicing SaaS',
+        'Division': 'BILLING_SAAS',
+        'Status': 'QUALIFIED',
+        'Estimated Value': 45000,
+        'Source': 'REFERRAL',
+        'Notes': 'Needs 3 thermal printer billing counters setup',
+      },
+    ];
+
+    const worksheet = XLSX.utils.json_to_sheet(templateData);
+    worksheet['!cols'] = [
+      { wch: 24 },
+      { wch: 24 },
+      { wch: 18 },
+      { wch: 26 },
+      { wch: 16 },
+      { wch: 30 },
+      { wch: 25 },
+      { wch: 14 },
+      { wch: 18 },
+      { wch: 16 },
+      { wch: 40 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Leads Template');
+    XLSX.writeFile(workbook, 'Nexus_CRM_Leads_Template.xlsx');
+    setSuccess('Excel template downloaded. Fill it and upload below!');
+  }
+
+  // Handle Excel/CSV file selection
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBulkFileName(file.name);
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const bstr = evt.target?.result;
+        const workbook = XLSX.read(bstr, { type: 'binary' });
+        const firstSheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[firstSheetName];
+        const rawJson: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+        if (!rawJson.length) {
+          setError('The uploaded Excel sheet contains no data rows.');
+          return;
+        }
+
+        setBulkRows(rawJson);
+        setSuccess(`Loaded ${rawJson.length} rows from ${file.name}. Review preview and click Confirm.`);
+      } catch (err: any) {
+        setError(`Failed to read file: ${err.message}`);
+      }
+    };
+    reader.readAsBinaryString(file);
+  }
+
+  // Submit Bulk Upload to backend
+  async function handleConfirmBulkUpload() {
+    if (!bulkRows.length) return;
+    setIsImporting(true);
+    setError('');
+
+    try {
+      const res = await fetch(`${API}/leads/bulk`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ leads: bulkRows }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Bulk upload failed');
+      }
+
+      setSuccess(`🎉 Successfully imported ${data.inserted} leads! (${data.skipped} skipped)`);
+      setShowBulkModal(false);
+      setBulkRows([]);
+      setBulkFileName('');
+      loadLeads();
+    } catch (err: any) {
+      setError(err.message || 'Error uploading leads');
+    } finally {
+      setIsImporting(false);
+    }
   }
 
   // Update Lead Status
@@ -552,12 +733,30 @@ export default function App() {
                 <Plus size={17} /> Schedule Follow-up
               </button>
             ) : (
-              <button
-                className="primary"
-                onClick={() => setShowLeadModal(true)}
-              >
-                <Plus size={17} /> Add new lead
-              </button>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  className="outline"
+                  onClick={() => setShowBulkModal(true)}
+                  title="Bulk Import Leads from Excel"
+                  style={{ background: '#fff' }}
+                >
+                  <Upload size={16} /> Bulk Upload
+                </button>
+                <button
+                  className="outline"
+                  onClick={exportLeadsToExcel}
+                  title="Export Leads to Excel"
+                  style={{ background: '#fff' }}
+                >
+                  <Download size={16} /> Export Excel
+                </button>
+                <button
+                  className="primary"
+                  onClick={() => setShowLeadModal(true)}
+                >
+                  <Plus size={17} /> Add new lead
+                </button>
+              </div>
             )}
           </div>
 
@@ -740,6 +939,20 @@ export default function App() {
                       onChange={(e) => setQ(e.target.value)}
                     />
                   </div>
+                  <button
+                    className="outline"
+                    onClick={() => setShowBulkModal(true)}
+                    title="Bulk upload leads from Excel"
+                  >
+                    <Upload size={15} /> Bulk Upload
+                  </button>
+                  <button
+                    className="outline"
+                    onClick={exportLeadsToExcel}
+                    title="Export all leads to Excel"
+                  >
+                    <Download size={15} /> Export
+                  </button>
                   <button
                     className="primary"
                     onClick={() => setShowLeadModal(true)}
@@ -1105,6 +1318,199 @@ export default function App() {
           {success && <div className="toast" style={{ background: '#15803d' }}>{success}</div>}
         </div>
       </main>
+
+      {/* MODAL: BULK UPLOAD LEADS VIA EXCEL */}
+      {showBulkModal && (
+        <div className="modal-backdrop">
+          <div className="modal" style={{ maxWidth: '800px' }}>
+            <div className="modal-head">
+              <div>
+                <h2>Bulk Import Leads via Excel</h2>
+                <p>Upload .xlsx, .xls or .csv file to import multiple leads at once</p>
+              </div>
+              <button
+                type="button"
+                className="close"
+                onClick={() => {
+                  setShowBulkModal(false);
+                  setBulkRows([]);
+                  setBulkFileName('');
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                gap: '12px',
+                alignItems: 'center',
+                background: '#f8fafc',
+                padding: '14px',
+                borderRadius: '8px',
+                border: '1px solid #e2e8f0',
+              }}
+            >
+              <div style={{ flex: 1 }}>
+                <b style={{ fontSize: 13, display: 'block', color: '#1e293b' }}>
+                  Need an Excel Template?
+                </b>
+                <span style={{ fontSize: 11, color: '#64748b' }}>
+                  Download our pre-formatted spreadsheet with example leads and column headers.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="outline"
+                onClick={downloadTemplate}
+                style={{ background: '#fff' }}
+              >
+                <Download size={15} /> Download Sample Template (.xlsx)
+              </button>
+            </div>
+
+            <div
+              style={{
+                border: '2px dashed #cbd5e1',
+                borderRadius: '10px',
+                padding: '24px',
+                textAlign: 'center',
+                background: '#f8fafc',
+                cursor: 'pointer',
+              }}
+              onClick={() => document.getElementById('excelFileInput')?.click()}
+            >
+              <FileSpreadsheet
+                size={38}
+                color="#0284c7"
+                style={{ margin: '0 auto 8px', display: 'block' }}
+              />
+              <p
+                style={{
+                  margin: '0 0 6px',
+                  fontWeight: 600,
+                  fontSize: 13,
+                  color: '#334155',
+                }}
+              >
+                {bulkFileName
+                  ? `Selected: ${bulkFileName}`
+                  : 'Click here or browse to select Excel / CSV file'}
+              </p>
+              <span style={{ fontSize: 11, color: '#64748b' }}>
+                Supports Microsoft Excel (.xlsx, .xls) and CSV (.csv)
+              </span>
+              <input
+                id="excelFileInput"
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                style={{ display: 'none' }}
+                onChange={handleFileSelect}
+              />
+            </div>
+
+            {bulkRows.length > 0 && (
+              <div>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <b style={{ fontSize: 12, color: '#1e293b' }}>
+                    Preview of first {Math.min(5, bulkRows.length)} rows ({bulkRows.length} total rows detected)
+                  </b>
+                  <span className="badge completed" style={{ fontSize: 10 }}>
+                    Ready to Import
+                  </span>
+                </div>
+                <div
+                  className="table-wrap"
+                  style={{
+                    maxHeight: '190px',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '6px',
+                  }}
+                >
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>LEAD NAME</th>
+                        <th>COMPANY</th>
+                        <th>PHONE</th>
+                        <th>EMAIL</th>
+                        <th>DIVISION</th>
+                        <th>STATUS</th>
+                        <th>EST. VALUE</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bulkRows.slice(0, 5).map((row, idx) => (
+                        <tr key={idx}>
+                          <td>{idx + 1}</td>
+                          <td>
+                            <b>
+                              {row.name ||
+                                row.Name ||
+                                row['Lead Name'] ||
+                                '—'}
+                            </b>
+                          </td>
+                          <td>
+                            {row.company ||
+                              row.Company ||
+                              row['Company Name'] ||
+                              '—'}
+                          </td>
+                          <td>{row.phone || row.Phone || '—'}</td>
+                          <td>{row.email || row.Email || '—'}</td>
+                          <td>
+                            {row.division ||
+                              row.Division ||
+                              'DIGITAL_SOLUTIONS'}
+                          </td>
+                          <td>{row.status || row.Status || 'NEW'}</td>
+                          <td>
+                            {row.estimatedValue ||
+                              row['Estimated Value'] ||
+                              '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="outline"
+                onClick={() => {
+                  setShowBulkModal(false);
+                  setBulkRows([]);
+                  setBulkFileName('');
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={!bulkRows.length || isImporting}
+                onClick={handleConfirmBulkUpload}
+              >
+                {isImporting ? 'Importing...' : `Import ${bulkRows.length} Leads`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL: ADD LEAD */}
       {showLeadModal && (
