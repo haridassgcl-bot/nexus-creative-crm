@@ -34,13 +34,19 @@ app.use(
 app.use(express.json({ limit: '1mb' }));
 
 // Health check endpoint for Render / monitoring
-app.get('/health', (_req, res) =>
+app.get('/health', (_req, res) => {
+  const sanitizedTarget = process.env.DATABASE_URL
+    ? process.env.DATABASE_URL.replace(/:[^:@]+@/, ':***@')
+    : 'not_set';
+
   res.json({
     status: 'ok',
+    version: '1.0.5',
     service: 'Nexus Creative CRM API',
+    databaseTarget: sanitizedTarget,
     timestamp: new Date().toISOString(),
-  })
-);
+  });
+});
 
 // API Routes
 app.use('/api/v1/auth', auth);

@@ -27,7 +27,11 @@ import {
   Building,
 } from 'lucide-react';
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+const API =
+  import.meta.env.VITE_API_URL ||
+  (typeof window !== 'undefined' && (window.location.hostname.includes('vercel.app') || window.location.hostname.includes('nexuscreative.site'))
+    ? 'https://nexus-creative-crm.onrender.com/api/v1'
+    : 'http://localhost:4000/api/v1');
 
 type Lead = {
   id: string;
