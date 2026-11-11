@@ -1,11 +1,1466 @@
-import {useEffect,useState} from 'react';import {LayoutDashboard,Users,Contact,GitBranch,CalendarCheck,FileText,BriefcaseBusiness,MessageCircle,MapPin,CreditCard,ChartNoAxesCombined,Settings,Search,Bell,Plus,ArrowUpRight,Clock3,Menu} from 'lucide-react';
-const API=import.meta.env.VITE_API_URL||'http://localhost:4000/api/v1';
-type Lead={id:string;name:string;company?:string;phone?:string;email?:string;serviceInterest?:string;status:string;city?:string;createdAt:string};
-export default function App(){const [token,setToken]=useState(localStorage.getItem('nexus_token')||'');const [email,setEmail]=useState('');const [password,setPassword]=useState('');const [error,setError]=useState('');const [leads,setLeads]=useState<Lead[]>([]);const [section,setSection]=useState('Dashboard');const [q,setQ]=useState('');const [showForm,setShowForm]=useState(false);const [form,setForm]=useState({name:'',company:'',phone:'',email:'',city:'',serviceInterest:'',division:'DIGITAL_SOLUTIONS',source:'WEBSITE',notes:''});
-async function load(){if(!token)return;try{const r=await fetch(`${API}/leads?q=${encodeURIComponent(q)}`,{headers:{Authorization:`Bearer ${token}`}});if(r.status===401){setToken('');localStorage.removeItem('nexus_token');return}const d=await r.json();setLeads(d.items||[])}catch{setError('Cannot connect to CRM API. Start the server and check API URL.')}}
-useEffect(()=>{load()},[token,q]);
-async function login(e:React.FormEvent){e.preventDefault();setError('');try{const r=await fetch(`${API}/auth/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});const d=await r.json();if(!r.ok)throw Error(d.error||'Login failed');localStorage.setItem('nexus_token',d.token);setToken(d.token)}catch(x:any){setError(x.message)}}
-async function addLead(e:React.FormEvent){e.preventDefault();const r=await fetch(`${API}/leads`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(form)});if(!r.ok){const d=await r.json();setError(JSON.stringify(d.error));return}setShowForm(false);setForm({name:'',company:'',phone:'',email:'',city:'',serviceInterest:'',division:'DIGITAL_SOLUTIONS',source:'WEBSITE',notes:''});load()}
-const nav=[['Dashboard',LayoutDashboard],['Leads',Users],['Customers',Contact],['Sales Pipeline',GitBranch],['Follow-ups',CalendarCheck],['Quotations',FileText],['Projects',BriefcaseBusiness],['WhatsApp',MessageCircle],['Maps Lead Import',MapPin],['Subscriptions',CreditCard],['Reports',ChartNoAxesCombined],['Settings',Settings]] as const;
-if(!token)return <div className="login"><form className="login-card" onSubmit={login}><div className="brand-mark">N</div><h1>Nexus Creative CRM</h1><p>Sign in to your business workspace</p><label>Email</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/><label>Password</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} required/><button className="primary">Sign in</button>{error&&<small className="error">{error}</small>}<small>Owner account must be created through the secure setup endpoint.</small></form></div>;
-return <div className="shell"><aside className="sidebar"><div className="brand"><div className="brand-mark">N</div><div><b>NEXUS</b><small>CREATIVE CRM</small></div></div><div className="workspace">WORKSPACE <span>⌄</span><b>Nexus Creative</b></div><nav>{nav.map(([name,Icon])=><button key={name} className={section===name?'active':''} onClick={()=>setSection(name)}><Icon size={18}/>{name}{name==='Leads'&&<span className="nav-count">{leads.length}</span>}</button>)}</nav><div className="sidebar-bottom"><div className="avatar">HR</div><div><b>Haridass R</b><small>Owner / Admin</small></div><button onClick={()=>{localStorage.removeItem('nexus_token');setToken('')}}>↪</button></div></aside><main className="main"><header><div><span className="crumb">Workspace / </span><b>{section}</b></div><div className="header-right"><span className="today">Chennai · India</span><button className="icon-btn"><Bell size={18}/></button><div className="avatar">HR</div></div></header><div className="content"><div className="welcome"><div><p className="eyebrow">BUSINESS OVERVIEW</p><h1>{section==='Dashboard'?'Good morning, Haridass':section}</h1><p>Manage leads, customers and growth for Nexus Creative.</p></div><button className="primary" onClick={()=>setShowForm(true)}><Plus size={17}/> Add new lead</button></div><div className="stats"><div className="stat"><span>Total leads</span><b>{leads.length}</b><small>All captured prospects</small></div><div className="stat"><span>New leads</span><b>{leads.filter(x=>x.status==='NEW').length}</b><small>Awaiting first contact</small></div><div className="stat"><span>Qualified leads</span><b>{leads.filter(x=>x.status==='QUALIFIED').length}</b><small>Sales opportunities</small></div><div className="stat"><span>Won deals</span><b>{leads.filter(x=>x.status==='WON').length}</b><small>Converted customers</small></div></div><section className="panel"><div className="panel-head"><div><h2>Recent leads</h2><p>Track and manage your latest business enquiries</p></div><div className="tools"><div className="search"><Search size={16}/><input placeholder="Search leads or company" value={q} onChange={e=>setQ(e.target.value)}/></div><button className="outline" onClick={()=>setShowForm(true)}><Plus size={16}/> Add lead</button></div></div><div className="table-wrap"><table><thead><tr><th>CONTACT</th><th>SERVICE INTEREST</th><th>LOCATION</th><th>STATUS</th><th>ADDED</th></tr></thead><tbody>{leads.map(l=><tr key={l.id}><td><b>{l.name}</b><small>{l.company||l.phone||l.email||'—'}</small></td><td>{l.serviceInterest||'—'}</td><td>{l.city||'—'}</td><td><span className={`status ${l.status.toLowerCase()}`}>{l.status}</span></td><td>{new Date(l.createdAt).toLocaleDateString('en-IN')}</td></tr>)}{!leads.length&&<tr><td colSpan={5} className="empty">No leads yet. Add your first prospect to get started.</td></tr>}</tbody></table></div></section><div className="bottom-grid"><section className="panel mini"><h2>Sales pipeline</h2><p>Lead distribution by stage</p>{['NEW','CONTACTED','QUALIFIED','PROPOSAL','WON','LOST'].map(s=><div className="pipeline-row" key={s}><span>{s}</span><b>{leads.filter(l=>l.status===s).length}</b></div>)}</section><section className="panel mini"><h2>Today's priorities</h2><p>Keep your sales activity moving</p><div className="priority"><Clock3/><div><b>Follow-up reminders</b><small>Task module is ready for API integration</small></div><ArrowUpRight/></div><div className="priority"><CalendarCheck/><div><b>Customer meetings</b><small>Schedule demos and site visits</small></div><ArrowUpRight/></div></section></div>{error&&<div className="toast">{error}</div>}</div></main>{showForm&&<div className="modal-backdrop"><form className="modal" onSubmit={addLead}><div className="modal-head"><div><h2>Add new lead</h2><p>Capture a new Nexus Creative prospect</p></div><button type="button" className="close" onClick={()=>setShowForm(false)}>×</button></div><div className="form-grid">{[['name','Contact name'],['company','Company'],['phone','Phone'],['email','Email'],['city','City'],['serviceInterest','Service interest']].map(([k,label])=><label key={k}>{label}<input required={k==='name'} value={(form as any)[k]} onChange={e=>setForm({...form,[k]:e.target.value})}/></label>)}<label>Division<select value={form.division} onChange={e=>setForm({...form,division:e.target.value})}><option value="DIGITAL_SOLUTIONS">Digital Solutions</option><option value="NETWORK_INFRASTRUCTURE">Network Infrastructure</option><option value="BILLING_SAAS">Billing SaaS</option></select></label><label>Lead source<select value={form.source} onChange={e=>setForm({...form,source:e.target.value})}><option value="WEBSITE">Website</option><option value="GOOGLE_MAPS">Google Maps</option><option value="WHATSAPP">WhatsApp</option><option value="PHONE">Phone</option><option value="REFERRAL">Referral</option><option value="LINKEDIN">LinkedIn</option><option value="OTHER">Other</option></select></label></div><label>Notes<textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></label><div className="modal-actions"><button type="button" className="outline" onClick={()=>setShowForm(false)}>Cancel</button><button className="primary">Save lead</button></div></form></div>}</div>}
+import { useEffect, useState } from 'react';
+import {
+  LayoutDashboard,
+  Users,
+  Contact,
+  GitBranch,
+  CalendarCheck,
+  FileText,
+  BriefcaseBusiness,
+  MessageCircle,
+  MapPin,
+  CreditCard,
+  ChartNoAxesCombined,
+  Settings,
+  Search,
+  Bell,
+  Plus,
+  ArrowUpRight,
+  Clock3,
+  CheckCircle2,
+  Circle,
+  Trash2,
+  UserCheck,
+  ChevronRight,
+  Phone,
+  Mail,
+  Building,
+} from 'lucide-react';
+
+const API = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+
+type Lead = {
+  id: string;
+  name: string;
+  company?: string;
+  phone?: string;
+  email?: string;
+  serviceInterest?: string;
+  division?: string;
+  source?: string;
+  status: string;
+  estimatedValue?: number;
+  city?: string;
+  notes?: string;
+  createdAt: string;
+};
+
+type Customer = {
+  id: string;
+  name: string;
+  company?: string;
+  phone?: string;
+  email?: string;
+  billingAddress?: string;
+  gstin?: string;
+  notes?: string;
+  createdAt: string;
+};
+
+type Task = {
+  id: string;
+  title: string;
+  description?: string;
+  type: string;
+  status: string;
+  dueAt: string;
+  completedAt?: string;
+  leadId?: string;
+  lead?: { id: string; name: string; phone?: string };
+  createdAt: string;
+};
+
+const PIPELINE_STAGES = [
+  'NEW',
+  'CONTACTED',
+  'QUALIFIED',
+  'PROPOSAL',
+  'WON',
+  'LOST',
+] as const;
+
+export default function App() {
+  const [token, setToken] = useState(localStorage.getItem('nexus_token') || '');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const [section, setSection] = useState('Dashboard');
+  const [q, setQ] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [divisionFilter, setDivisionFilter] = useState('');
+
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+
+  // Modals
+  const [showLeadModal, setShowLeadModal] = useState(false);
+  const [showCustomerModal, setShowCustomerModal] = useState(false);
+  const [showTaskModal, setShowTaskModal] = useState(false);
+  const [taskLeadId, setTaskLeadId] = useState('');
+
+  // Form states
+  const [leadForm, setLeadForm] = useState({
+    name: '',
+    company: '',
+    phone: '',
+    email: '',
+    city: '',
+    serviceInterest: '',
+    division: 'DIGITAL_SOLUTIONS',
+    source: 'WEBSITE',
+    estimatedValue: '',
+    notes: '',
+  });
+
+  const [customerForm, setCustomerForm] = useState({
+    name: '',
+    company: '',
+    phone: '',
+    email: '',
+    billingAddress: '',
+    gstin: '',
+    notes: '',
+  });
+
+  const [taskForm, setTaskForm] = useState({
+    title: '',
+    description: '',
+    type: 'CALL',
+    dueAt: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+  });
+
+  const authHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+
+  // Auto-clear toasts
+  useEffect(() => {
+    if (error || success) {
+      const timer = setTimeout(() => {
+        setError('');
+        setSuccess('');
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [error, success]);
+
+  // Load leads
+  async function loadLeads() {
+    if (!token) return;
+    try {
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (statusFilter) params.set('status', statusFilter);
+      params.set('limit', '100');
+
+      const r = await fetch(`${API}/leads?${params.toString()}`, {
+        headers: authHeaders,
+      });
+      if (r.status === 401) {
+        logout();
+        return;
+      }
+      const d = await r.json();
+      setLeads(d.items || []);
+    } catch {
+      setError('Cannot connect to CRM API. Check backend connection.');
+    }
+  }
+
+  // Load customers
+  async function loadCustomers() {
+    if (!token) return;
+    try {
+      const r = await fetch(`${API}/customers?limit=100`, {
+        headers: authHeaders,
+      });
+      if (r.ok) {
+        const d = await r.json();
+        setCustomers(d.items || []);
+      }
+    } catch {
+      // Handled silently
+    }
+  }
+
+  // Load tasks
+  async function loadTasks() {
+    if (!token) return;
+    try {
+      const r = await fetch(`${API}/tasks`, { headers: authHeaders });
+      if (r.ok) {
+        const d = await r.json();
+        setTasks(d || []);
+      }
+    } catch {
+      // Handled silently
+    }
+  }
+
+  useEffect(() => {
+    if (token) {
+      loadLeads();
+      loadCustomers();
+      loadTasks();
+    }
+  }, [token, q, statusFilter]);
+
+  function logout() {
+    localStorage.removeItem('nexus_token');
+    setToken('');
+  }
+
+  async function login(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    try {
+      const r = await fetch(`${API}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Login failed');
+      localStorage.setItem('nexus_token', d.token);
+      setToken(d.token);
+    } catch (x: any) {
+      setError(x.message);
+    }
+  }
+
+  // Create Lead
+  async function handleAddLead(e: React.FormEvent) {
+    e.preventDefault();
+    const payload: any = { ...leadForm };
+    if (payload.estimatedValue) {
+      payload.estimatedValue = Number(payload.estimatedValue);
+    } else {
+      delete payload.estimatedValue;
+    }
+
+    const r = await fetch(`${API}/leads`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify(payload),
+    });
+
+    if (!r.ok) {
+      const d = await r.json();
+      setError(typeof d.error === 'string' ? d.error : 'Failed to save lead');
+      return;
+    }
+
+    setShowLeadModal(false);
+    setLeadForm({
+      name: '',
+      company: '',
+      phone: '',
+      email: '',
+      city: '',
+      serviceInterest: '',
+      division: 'DIGITAL_SOLUTIONS',
+      source: 'WEBSITE',
+      estimatedValue: '',
+      notes: '',
+    });
+    setSuccess('Lead added successfully');
+    loadLeads();
+  }
+
+  // Update Lead Status
+  async function updateLeadStatus(id: string, newStatus: string) {
+    const r = await fetch(`${API}/leads/${id}`, {
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({ status: newStatus }),
+    });
+    if (r.ok) {
+      setSuccess(`Lead status updated to ${newStatus}`);
+      loadLeads();
+    }
+  }
+
+  // Delete Lead
+  async function deleteLead(id: string) {
+    if (!confirm('Are you sure you want to delete this lead?')) return;
+    const r = await fetch(`${API}/leads/${id}`, {
+      method: 'DELETE',
+      headers: authHeaders,
+    });
+    if (r.ok) {
+      setSuccess('Lead removed');
+      loadLeads();
+    }
+  }
+
+  // Convert Lead to Customer
+  async function convertLeadToCustomer(lead: Lead) {
+    const r = await fetch(`${API}/customers`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: lead.name,
+        company: lead.company,
+        phone: lead.phone,
+        email: lead.email,
+        leadId: lead.id,
+      }),
+    });
+
+    if (r.ok) {
+      await updateLeadStatus(lead.id, 'WON');
+      setSuccess(`Converted ${lead.name} to customer`);
+      loadCustomers();
+      loadLeads();
+    } else {
+      const d = await r.json();
+      setError(d.error || 'Conversion failed; customer may already exist');
+    }
+  }
+
+  // Create Customer
+  async function handleAddCustomer(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await fetch(`${API}/customers`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify(customerForm),
+    });
+
+    if (!r.ok) {
+      const d = await r.json();
+      setError(d.error || 'Failed to create customer');
+      return;
+    }
+
+    setShowCustomerModal(false);
+    setCustomerForm({
+      name: '',
+      company: '',
+      phone: '',
+      email: '',
+      billingAddress: '',
+      gstin: '',
+      notes: '',
+    });
+    setSuccess('Customer added successfully');
+    loadCustomers();
+  }
+
+  // Create Task
+  async function handleAddTask(e: React.FormEvent) {
+    e.preventDefault();
+    const payload: any = {
+      title: taskForm.title,
+      description: taskForm.description,
+      type: taskForm.type,
+      dueAt: new Date(taskForm.dueAt).toISOString(),
+    };
+    if (taskLeadId) payload.leadId = taskLeadId;
+
+    const r = await fetch(`${API}/tasks`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify(payload),
+    });
+
+    if (!r.ok) {
+      const d = await r.json();
+      setError(d.error || 'Failed to schedule task');
+      return;
+    }
+
+    setShowTaskModal(false);
+    setTaskLeadId('');
+    setTaskForm({
+      title: '',
+      description: '',
+      type: 'CALL',
+      dueAt: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+    });
+    setSuccess('Follow-up task scheduled');
+    loadTasks();
+  }
+
+  // Toggle Task Completion
+  async function toggleTask(task: Task) {
+    const nextStatus = task.status === 'COMPLETED' ? 'OPEN' : 'COMPLETED';
+    const r = await fetch(`${API}/tasks/${task.id}`, {
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    if (r.ok) {
+      loadTasks();
+    }
+  }
+
+  const nav = [
+    ['Dashboard', LayoutDashboard],
+    ['Leads', Users],
+    ['Sales Pipeline', GitBranch],
+    ['Customers', Contact],
+    ['Follow-ups', CalendarCheck],
+    ['Quotations', FileText],
+    ['Projects', BriefcaseBusiness],
+    ['WhatsApp', MessageCircle],
+    ['Maps Lead Import', MapPin],
+    ['Subscriptions', CreditCard],
+    ['Reports', ChartNoAxesCombined],
+    ['Settings', Settings],
+  ] as const;
+
+  // Filtered leads by division if applied
+  const displayedLeads = divisionFilter
+    ? leads.filter((l) => l.division === divisionFilter)
+    : leads;
+
+  if (!token) {
+    return (
+      <div className="login">
+        <form className="login-card" onSubmit={login}>
+          <div className="brand-mark">N</div>
+          <h1>Nexus Creative CRM</h1>
+          <p>Sign in to your business workspace</p>
+          <label>Email</label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="owner@nexuscreative.site"
+            required
+          />
+          <label>Password</label>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••••••"
+            required
+          />
+          <button className="primary">Sign in</button>
+          {error && <small className="error">{error}</small>}
+          <small>
+            Owner account must be created through the secure setup endpoint.
+          </small>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="shell">
+      {/* Sidebar */}
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">N</div>
+          <div>
+            <b>NEXUS</b>
+            <small>CREATIVE CRM</small>
+          </div>
+        </div>
+        <div className="workspace">
+          WORKSPACE <span>⌄</span>
+          <b>Nexus Creative</b>
+        </div>
+        <nav>
+          {nav.map(([name, Icon]) => (
+            <button
+              key={name}
+              className={section === name ? 'active' : ''}
+              onClick={() => setSection(name)}
+            >
+              <Icon size={18} />
+              {name}
+              {name === 'Leads' && (
+                <span className="nav-count">{leads.length}</span>
+              )}
+              {name === 'Customers' && (
+                <span className="nav-count">{customers.length}</span>
+              )}
+              {name === 'Follow-ups' && (
+                <span className="nav-count">
+                  {tasks.filter((t) => t.status === 'OPEN').length}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="avatar">HR</div>
+          <div>
+            <b>Haridass R</b>
+            <small>Owner / Admin</small>
+          </div>
+          <button onClick={logout} title="Sign out">
+            ↪
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <main className="main">
+        <header>
+          <div>
+            <span className="crumb">Workspace / </span>
+            <b>{section}</b>
+          </div>
+          <div className="header-right">
+            <span className="today">Chennai · India</span>
+            <button className="icon-btn">
+              <Bell size={18} />
+            </button>
+            <div className="avatar">HR</div>
+          </div>
+        </header>
+
+        <div className="content">
+          {/* Welcome Bar */}
+          <div className="welcome">
+            <div>
+              <p className="eyebrow">BUSINESS OVERVIEW</p>
+              <h1>
+                {section === 'Dashboard'
+                  ? 'Good morning, Haridass'
+                  : section}
+              </h1>
+              <p>Manage leads, customers, and growth for Nexus Creative.</p>
+            </div>
+            {section === 'Customers' ? (
+              <button
+                className="primary"
+                onClick={() => setShowCustomerModal(true)}
+              >
+                <Plus size={17} /> Add Customer
+              </button>
+            ) : section === 'Follow-ups' ? (
+              <button
+                className="primary"
+                onClick={() => {
+                  setTaskLeadId('');
+                  setShowTaskModal(true);
+                }}
+              >
+                <Plus size={17} /> Schedule Follow-up
+              </button>
+            ) : (
+              <button
+                className="primary"
+                onClick={() => setShowLeadModal(true)}
+              >
+                <Plus size={17} /> Add new lead
+              </button>
+            )}
+          </div>
+
+          {/* KPI Stats (Dashboard & Leads & Pipeline) */}
+          {(section === 'Dashboard' ||
+            section === 'Leads' ||
+            section === 'Sales Pipeline') && (
+            <div className="stats">
+              <div className="stat">
+                <span>Total leads</span>
+                <b>{leads.length}</b>
+                <small>All captured prospects</small>
+              </div>
+              <div className="stat">
+                <span>New leads</span>
+                <b>{leads.filter((x) => x.status === 'NEW').length}</b>
+                <small>Awaiting first contact</small>
+              </div>
+              <div className="stat">
+                <span>Qualified leads</span>
+                <b>{leads.filter((x) => x.status === 'QUALIFIED').length}</b>
+                <small>Sales opportunities</small>
+              </div>
+              <div className="stat">
+                <span>Won deals</span>
+                <b>{leads.filter((x) => x.status === 'WON').length}</b>
+                <small>Converted customers</small>
+              </div>
+            </div>
+          )}
+
+          {/* SECTION: DASHBOARD */}
+          {section === 'Dashboard' && (
+            <>
+              <section className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Recent Leads</h2>
+                    <p>Track and manage your latest business enquiries</p>
+                  </div>
+                  <div className="tools">
+                    <div className="search">
+                      <Search size={16} />
+                      <input
+                        placeholder="Search leads or company"
+                        value={q}
+                        onChange={(e) => setQ(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      className="outline"
+                      onClick={() => setShowLeadModal(true)}
+                    >
+                      <Plus size={16} /> Add lead
+                    </button>
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>CONTACT</th>
+                        <th>SERVICE INTEREST</th>
+                        <th>LOCATION</th>
+                        <th>STATUS</th>
+                        <th>ACTIONS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {leads.slice(0, 10).map((l) => (
+                        <tr key={l.id}>
+                          <td>
+                            <b>{l.name}</b>
+                            <small>
+                              {l.company || l.phone || l.email || '—'}
+                            </small>
+                          </td>
+                          <td>{l.serviceInterest || '—'}</td>
+                          <td>{l.city || '—'}</td>
+                          <td>
+                            <span className={`status ${l.status.toLowerCase()}`}>
+                              {l.status}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="action-btns">
+                              {l.status !== 'WON' && (
+                                <button
+                                  className="btn-xs success"
+                                  onClick={() => convertLeadToCustomer(l)}
+                                  title="Convert to Customer"
+                                >
+                                  Convert
+                                </button>
+                              )}
+                              <button
+                                className="btn-xs"
+                                onClick={() => {
+                                  setTaskLeadId(l.id);
+                                  setShowTaskModal(true);
+                                }}
+                              >
+                                + Task
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                      {!leads.length && (
+                        <tr>
+                          <td colSpan={5} className="empty">
+                            No leads yet. Add your first prospect to get started.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <div className="bottom-grid">
+                <section className="panel mini">
+                  <h2>Sales Pipeline Overview</h2>
+                  <p>Lead distribution by stage</p>
+                  {PIPELINE_STAGES.map((s) => (
+                    <div className="pipeline-row" key={s}>
+                      <span>{s}</span>
+                      <b>{leads.filter((l) => l.status === s).length}</b>
+                    </div>
+                  ))}
+                </section>
+
+                <section className="panel mini">
+                  <h2>Today's Priority Follow-ups</h2>
+                  <p>Upcoming scheduled calls and meetings</p>
+                  {tasks.slice(0, 4).map((t) => (
+                    <div className="priority" key={t.id}>
+                      <Clock3 size={18} />
+                      <div>
+                        <b>{t.title}</b>
+                        <small>
+                          {t.lead?.name ? `Lead: ${t.lead.name}` : t.type} ·{' '}
+                          {new Date(t.dueAt).toLocaleDateString('en-IN', {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </small>
+                      </div>
+                      <span className={`badge ${t.status.toLowerCase()}`}>
+                        {t.status}
+                      </span>
+                    </div>
+                  ))}
+                  {!tasks.length && (
+                    <p style={{ color: '#94a3b8', fontSize: 12, marginTop: 12 }}>
+                      No follow-ups scheduled yet.
+                    </p>
+                  )}
+                </section>
+              </div>
+            </>
+          )}
+
+          {/* SECTION: LEADS DIRECTORY */}
+          {section === 'Leads' && (
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>All Leads</h2>
+                  <p>Comprehensive prospect pipeline and details</p>
+                </div>
+                <div className="tools">
+                  <div className="search">
+                    <Search size={16} />
+                    <input
+                      placeholder="Search name, company, phone"
+                      value={q}
+                      onChange={(e) => setQ(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    className="primary"
+                    onClick={() => setShowLeadModal(true)}
+                  >
+                    <Plus size={16} /> Add lead
+                  </button>
+                </div>
+              </div>
+
+              {/* Filters */}
+              <div className="filter-row">
+                <select
+                  className="select-sm"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="">All Statuses</option>
+                  {PIPELINE_STAGES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="select-sm"
+                  value={divisionFilter}
+                  onChange={(e) => setDivisionFilter(e.target.value)}
+                >
+                  <option value="">All Divisions</option>
+                  <option value="DIGITAL_SOLUTIONS">Digital Solutions</option>
+                  <option value="NETWORK_INFRASTRUCTURE">
+                    Network Infrastructure
+                  </option>
+                  <option value="BILLING_SAAS">Billing SaaS</option>
+                </select>
+              </div>
+
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>CONTACT & COMPANY</th>
+                      <th>DIVISION & INTEREST</th>
+                      <th>EST. VALUE</th>
+                      <th>STATUS</th>
+                      <th>STAGE ACTION</th>
+                      <th>ACTIONS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {displayedLeads.map((l) => (
+                      <tr key={l.id}>
+                        <td>
+                          <b>{l.name}</b>
+                          <small>
+                            {l.company && `${l.company} · `}
+                            {l.phone || l.email || l.city || '—'}
+                          </small>
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              l.division === 'DIGITAL_SOLUTIONS'
+                                ? 'digital'
+                                : l.division === 'NETWORK_INFRASTRUCTURE'
+                                ? 'network'
+                                : 'billing'
+                            }`}
+                          >
+                            {l.division?.replace('_', ' ') || 'GENERAL'}
+                          </span>
+                          <small>{l.serviceInterest || '—'}</small>
+                        </td>
+                        <td>
+                          {l.estimatedValue
+                            ? `₹${Number(l.estimatedValue).toLocaleString('en-IN')}`
+                            : '—'}
+                        </td>
+                        <td>
+                          <select
+                            className="select-sm"
+                            value={l.status}
+                            onChange={(e) =>
+                              updateLeadStatus(l.id, e.target.value)
+                            }
+                          >
+                            {PIPELINE_STAGES.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td>
+                          {l.status !== 'WON' ? (
+                            <button
+                              className="btn-xs success"
+                              onClick={() => convertLeadToCustomer(l)}
+                            >
+                              <UserCheck size={12} /> Convert
+                            </button>
+                          ) : (
+                            <span style={{ color: '#16a34a', fontSize: 11, fontWeight: 700 }}>
+                              ✓ Customer
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <div className="action-btns">
+                            <button
+                              className="btn-xs"
+                              onClick={() => {
+                                setTaskLeadId(l.id);
+                                setShowTaskModal(true);
+                              }}
+                              title="Schedule Task"
+                            >
+                              + Task
+                            </button>
+                            <button
+                              className="btn-xs danger"
+                              onClick={() => deleteLead(l.id)}
+                              title="Delete Lead"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {!displayedLeads.length && (
+                      <tr>
+                        <td colSpan={6} className="empty">
+                          No matching leads found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {/* SECTION: SALES PIPELINE KANBAN */}
+          {section === 'Sales Pipeline' && (
+            <div className="kanban-board">
+              {PIPELINE_STAGES.map((stage, idx) => {
+                const stageLeads = leads.filter((l) => l.status === stage);
+                const nextStage = PIPELINE_STAGES[idx + 1];
+
+                return (
+                  <div className="kanban-col" key={stage}>
+                    <div className="kanban-col-head">
+                      <b>{stage}</b>
+                      <span>{stageLeads.length}</span>
+                    </div>
+                    <div className="kanban-cards">
+                      {stageLeads.map((lead) => (
+                        <div className="kanban-card" key={lead.id}>
+                          <h4>{lead.name}</h4>
+                          <p>{lead.company || lead.phone || lead.email}</p>
+                          {lead.serviceInterest && (
+                            <p style={{ color: '#0369a1', fontWeight: 600 }}>
+                              {lead.serviceInterest}
+                            </p>
+                          )}
+                          {lead.estimatedValue ? (
+                            <span className="price">
+                              ₹
+                              {Number(lead.estimatedValue).toLocaleString('en-IN')}
+                            </span>
+                          ) : null}
+                          <div className="kanban-card-foot">
+                            <span
+                              className={`status ${lead.status.toLowerCase()}`}
+                            >
+                              {lead.division?.split('_')[0] || 'LEAD'}
+                            </span>
+                            {nextStage && (
+                              <button
+                                className="btn-xs"
+                                onClick={() =>
+                                  updateLeadStatus(lead.id, nextStage)
+                                }
+                                title={`Move to ${nextStage}`}
+                              >
+                                {nextStage} <ChevronRight size={12} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                      {!stageLeads.length && (
+                        <p style={{ color: '#94a3b8', fontSize: 11, textAlign: 'center', margin: 'auto' }}>
+                          No leads in {stage}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* SECTION: CUSTOMERS */}
+          {section === 'Customers' && (
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Customer Accounts</h2>
+                  <p>Active clients, billing addresses, and GST profiles</p>
+                </div>
+                <button
+                  className="primary"
+                  onClick={() => setShowCustomerModal(true)}
+                >
+                  <Plus size={16} /> Add Customer
+                </button>
+              </div>
+
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>CUSTOMER NAME</th>
+                      <th>COMPANY</th>
+                      <th>CONTACT</th>
+                      <th>GSTIN</th>
+                      <th>BILLING ADDRESS</th>
+                      <th>CLIENT SINCE</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customers.map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          <b>{c.name}</b>
+                        </td>
+                        <td>{c.company || '—'}</td>
+                        <td>
+                          <div>{c.phone || '—'}</div>
+                          <small>{c.email || '—'}</small>
+                        </td>
+                        <td>
+                          <code>{c.gstin || '—'}</code>
+                        </td>
+                        <td>{c.billingAddress || '—'}</td>
+                        <td>
+                          {new Date(c.createdAt).toLocaleDateString('en-IN')}
+                        </td>
+                      </tr>
+                    ))}
+                    {!customers.length && (
+                      <tr>
+                        <td colSpan={6} className="empty">
+                          No customer accounts found. Convert leads or add a customer to get started.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {/* SECTION: FOLLOW-UPS & TASKS */}
+          {section === 'Follow-ups' && (
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Follow-up Tasks & Reminders</h2>
+                  <p>Scheduled calls, WhatsApp follow-ups, and customer visits</p>
+                </div>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setTaskLeadId('');
+                    setShowTaskModal(true);
+                  }}
+                >
+                  <Plus size={16} /> Schedule Task
+                </button>
+              </div>
+
+              <div className="tasks-grid">
+                {tasks.map((task) => {
+                  const isDone = task.status === 'COMPLETED';
+                  const isOverdue =
+                    !isDone && new Date(task.dueAt).getTime() < Date.now();
+
+                  return (
+                    <div
+                      className={`task-row ${isDone ? 'done' : ''}`}
+                      key={task.id}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleTask(task)}
+                        style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0 }}
+                      >
+                        {isDone ? (
+                          <CheckCircle2 size={22} color="#16a34a" />
+                        ) : (
+                          <Circle size={22} color="#94a3b8" />
+                        )}
+                      </button>
+
+                      <div className="task-info">
+                        <h4>{task.title}</h4>
+                        {task.description && <p>{task.description}</p>}
+                        {task.lead && (
+                          <small style={{ color: '#2563eb', fontWeight: 600 }}>
+                            Prospect: {task.lead.name}{' '}
+                            {task.lead.phone ? `(${task.lead.phone})` : ''}
+                          </small>
+                        )}
+                      </div>
+
+                      <div className="task-meta">
+                        <span className={`badge ${task.status.toLowerCase()}`}>
+                          {task.type}
+                        </span>
+                        <div
+                          className={`task-due ${isOverdue ? 'overdue' : ''}`}
+                        >
+                          <Clock3 size={14} />
+                          {new Date(task.dueAt).toLocaleDateString('en-IN', {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {!tasks.length && (
+                  <p className="empty">
+                    No follow-up tasks currently scheduled.
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* Placeholder for other sections */}
+          {['Quotations', 'Projects', 'WhatsApp', 'Maps Lead Import', 'Subscriptions', 'Reports', 'Settings'].includes(
+            section
+          ) && (
+            <section className="panel">
+              <h2>{section}</h2>
+              <p>
+                This module is ready for live API integration. Database schema and endpoints are provisioned.
+              </p>
+            </section>
+          )}
+
+          {/* Toast notifications */}
+          {error && <div className="toast" style={{ background: '#b91c1c' }}>{error}</div>}
+          {success && <div className="toast" style={{ background: '#15803d' }}>{success}</div>}
+        </div>
+      </main>
+
+      {/* MODAL: ADD LEAD */}
+      {showLeadModal && (
+        <div className="modal-backdrop">
+          <form className="modal" onSubmit={handleAddLead}>
+            <div className="modal-head">
+              <div>
+                <h2>Add New Lead</h2>
+                <p>Capture a new Nexus Creative prospect</p>
+              </div>
+              <button
+                type="button"
+                className="close"
+                onClick={() => setShowLeadModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="form-grid">
+              <label>
+                Contact Name *
+                <input
+                  required
+                  value={leadForm.name}
+                  onChange={(e) =>
+                    setLeadForm({ ...leadForm, name: e.target.value })
+                  }
+                  placeholder="e.g. Ramesh Kumar"
+                />
+              </label>
+              <label>
+                Company Name
+                <input
+                  value={leadForm.company}
+                  onChange={(e) =>
+                    setLeadForm({ ...leadForm, company: e.target.value })
+                  }
+                  placeholder="e.g. Apex Tech Solutions"
+                />
+              </label>
+              <label>
+                Phone Number
+                <input
+                  value={leadForm.phone}
+                  onChange={(e) =>
+                    setLeadForm({ ...leadForm, phone: e.target.value })
+                  }
+                  placeholder="+91 98765 43210"
+                />
+              </label>
+              <label>
+                Email Address
+                <input
+                  type="email"
+                  value={leadForm.email}
+                  onChange={(e) =>
+                    setLeadForm({ ...leadForm, email: e.target.value })
+                  }
+                  placeholder="client@apex.com"
+                />
+              </label>
+              <label>
+                City / Location
+                <input
+                  value={leadForm.city}
+                  onChange={(e) =>
+                    setLeadForm({ ...leadForm, city: e.target.value })
+                  }
+                  placeholder="Chennai"
+                />
+              </label>
+              <label>
+                Estimated Deal Value (₹)
+                <input
+                  type="number"
+                  value={leadForm.estimatedValue}
+                  onChange={(e) =>
+                    setLeadForm({
+                      ...leadForm,
+                      estimatedValue: e.target.value,
+                    })
+                  }
+                  placeholder="50000"
+                />
+              </label>
+              <label>
+                Service Interest
+                <input
+                  value={leadForm.serviceInterest}
+                  onChange={(e) =>
+                    setLeadForm({
+                      ...leadForm,
+                      serviceInterest: e.target.value,
+                    })
+                  }
+                  placeholder="Web Development, Cloud, ERP"
+                />
+              </label>
+              <label>
+                Division
+                <select
+                  value={leadForm.division}
+                  onChange={(e) =>
+                    setLeadForm({ ...leadForm, division: e.target.value })
+                  }
+                >
+                  <option value="DIGITAL_SOLUTIONS">Digital Solutions</option>
+                  <option value="NETWORK_INFRASTRUCTURE">
+                    Network Infrastructure
+                  </option>
+                  <option value="BILLING_SAAS">Billing SaaS</option>
+                </select>
+              </label>
+              <label>
+                Lead Source
+                <select
+                  value={leadForm.source}
+                  onChange={(e) =>
+                    setLeadForm({ ...leadForm, source: e.target.value })
+                  }
+                >
+                  <option value="WEBSITE">Website</option>
+                  <option value="GOOGLE_MAPS">Google Maps</option>
+                  <option value="WHATSAPP">WhatsApp</option>
+                  <option value="PHONE">Phone Enquiry</option>
+                  <option value="REFERRAL">Referral</option>
+                  <option value="LINKEDIN">LinkedIn</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              Initial Notes / Requirements
+              <textarea
+                value={leadForm.notes}
+                onChange={(e) =>
+                  setLeadForm({ ...leadForm, notes: e.target.value })
+                }
+                placeholder="Client requested quote for 5-page website and email setup..."
+              />
+            </label>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="outline"
+                onClick={() => setShowLeadModal(false)}
+              >
+                Cancel
+              </button>
+              <button className="primary">Save Lead</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: ADD CUSTOMER */}
+      {showCustomerModal && (
+        <div className="modal-backdrop">
+          <form className="modal" onSubmit={handleAddCustomer}>
+            <div className="modal-head">
+              <div>
+                <h2>Add Customer Account</h2>
+                <p>Register a direct client account with billing information</p>
+              </div>
+              <button
+                type="button"
+                className="close"
+                onClick={() => setShowCustomerModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="form-grid">
+              <label>
+                Customer / Contact Name *
+                <input
+                  required
+                  value={customerForm.name}
+                  onChange={(e) =>
+                    setCustomerForm({ ...customerForm, name: e.target.value })
+                  }
+                  placeholder="Primary contact name"
+                />
+              </label>
+              <label>
+                Company Name
+                <input
+                  value={customerForm.company}
+                  onChange={(e) =>
+                    setCustomerForm({
+                      ...customerForm,
+                      company: e.target.value,
+                    })
+                  }
+                  placeholder="Company name"
+                />
+              </label>
+              <label>
+                Phone Number
+                <input
+                  value={customerForm.phone}
+                  onChange={(e) =>
+                    setCustomerForm({ ...customerForm, phone: e.target.value })
+                  }
+                  placeholder="+91..."
+                />
+              </label>
+              <label>
+                Email Address
+                <input
+                  type="email"
+                  value={customerForm.email}
+                  onChange={(e) =>
+                    setCustomerForm({ ...customerForm, email: e.target.value })
+                  }
+                  placeholder="billing@company.com"
+                />
+              </label>
+              <label>
+                GSTIN Number
+                <input
+                  value={customerForm.gstin}
+                  onChange={(e) =>
+                    setCustomerForm({ ...customerForm, gstin: e.target.value })
+                  }
+                  placeholder="33AAAAA0000A1Z5"
+                />
+              </label>
+              <label>
+                Billing Address
+                <input
+                  value={customerForm.billingAddress}
+                  onChange={(e) =>
+                    setCustomerForm({
+                      ...customerForm,
+                      billingAddress: e.target.value,
+                    })
+                  }
+                  placeholder="Office address, city, pin"
+                />
+              </label>
+            </div>
+            <label>
+              Billing Notes
+              <textarea
+                value={customerForm.notes}
+                onChange={(e) =>
+                  setCustomerForm({ ...customerForm, notes: e.target.value })
+                }
+              />
+            </label>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="outline"
+                onClick={() => setShowCustomerModal(false)}
+              >
+                Cancel
+              </button>
+              <button className="primary">Save Customer</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: ADD TASK / FOLLOW-UP */}
+      {showTaskModal && (
+        <div className="modal-backdrop">
+          <form className="modal" onSubmit={handleAddTask}>
+            <div className="modal-head">
+              <div>
+                <h2>Schedule Follow-up Task</h2>
+                <p>Set a reminder for phone call, meeting, or demo</p>
+              </div>
+              <button
+                type="button"
+                className="close"
+                onClick={() => setShowTaskModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="form-grid">
+              <label>
+                Task Title *
+                <input
+                  required
+                  value={taskForm.title}
+                  onChange={(e) =>
+                    setTaskForm({ ...taskForm, title: e.target.value })
+                  }
+                  placeholder="e.g. Call to discuss proposal revisions"
+                />
+              </label>
+              <label>
+                Task Type
+                <select
+                  value={taskForm.type}
+                  onChange={(e) =>
+                    setTaskForm({ ...taskForm, type: e.target.value })
+                  }
+                >
+                  <option value="CALL">Phone Call</option>
+                  <option value="WHATSAPP">WhatsApp</option>
+                  <option value="MEETING">Meeting</option>
+                  <option value="DEMO">Product Demo</option>
+                  <option value="SITE_VISIT">Site Visit</option>
+                  <option value="EMAIL">Email Follow-up</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </label>
+              <label>
+                Due Date & Time *
+                <input
+                  type="datetime-local"
+                  required
+                  value={taskForm.dueAt}
+                  onChange={(e) =>
+                    setTaskForm({ ...taskForm, dueAt: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Associate with Lead
+                <select
+                  value={taskLeadId}
+                  onChange={(e) => setTaskLeadId(e.target.value)}
+                >
+                  <option value="">-- None / General --</option>
+                  {leads.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} {l.company ? `(${l.company})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label>
+              Details / Agenda
+              <textarea
+                value={taskForm.description}
+                onChange={(e) =>
+                  setTaskForm({ ...taskForm, description: e.target.value })
+                }
+                placeholder="Mention key topics to discuss..."
+              />
+            </label>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="outline"
+                onClick={() => setShowTaskModal(false)}
+              >
+                Cancel
+              </button>
+              <button className="primary">Schedule Task</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
