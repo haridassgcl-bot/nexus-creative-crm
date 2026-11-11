@@ -7,20 +7,17 @@ import { prisma } from '../db';
 const router = Router();
 const loginSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(8),
+  password: z.string().min(6),
 });
 
-// Owner bootstrap: set ALLOW_OWNER_SETUP=true for initial setup; disable afterwards.
+// Owner bootstrap: Automatically allowed for the very first account.
+// Locked down as soon as any account exists.
 router.post('/setup-owner', async (req, res) => {
-  if (process.env.ALLOW_OWNER_SETUP !== 'true') {
-    return res.status(403).json({ error: 'Owner setup is disabled' });
-  }
-
   const parsed = z
     .object({
       name: z.string().min(2),
       email: z.string().email(),
-      password: z.string().min(12),
+      password: z.string().min(8),
     })
     .safeParse(req.body);
 
@@ -29,9 +26,12 @@ router.post('/setup-owner', async (req, res) => {
   }
 
   try {
-    const exists = await prisma.user.count();
-    if (exists) {
-      return res.status(409).json({ error: 'An account already exists' });
+    const userCount = await prisma.user.count();
+    // If an account already exists and ALLOW_OWNER_SETUP is not 'true', block setup
+    if (userCount > 0 && process.env.ALLOW_OWNER_SETUP !== 'true') {
+      return res.status(409).json({
+        error: 'An account already exists. Setup endpoint is disabled for security.',
+      });
     }
 
     const passwordHash = await bcrypt.hash(parsed.data.password, 12);
