@@ -97,30 +97,47 @@ router.post('/bulk', async (req, res) => {
 
   for (let i = 0; i < leads.length; i++) {
     const raw = leads[i];
-    const name = String(raw.name || raw.Name || raw['Lead Name'] || '').trim();
+    let name = String(
+      raw.name ||
+      raw.Name ||
+      raw['Lead Name'] ||
+      raw['Customer Name'] ||
+      raw['Client Name'] ||
+      raw['Full Name'] ||
+      ''
+    ).trim();
+
+    const email = String(raw.email || raw.Email || raw['E-mail'] || raw['Mail ID'] || '').trim();
+    const phone = String(raw.phone || raw.Phone || raw['Mobile'] || raw['Contact Number'] || '').trim();
+    const company = String(raw.company || raw.Company || raw['Company Name'] || raw['Organization'] || raw['Business'] || '').trim();
 
     if (!name || name.length < 2) {
-      errors.push({ row: i + 1, error: 'Name is required (at least 2 characters)' });
-      continue;
+      if (company) {
+        name = company;
+      } else if (phone) {
+        name = `Lead (${phone})`;
+      } else if (email) {
+        name = email.split('@')[0];
+      } else {
+        errors.push({ row: i + 1, error: 'Row has no name, company, or phone' });
+        continue;
+      }
     }
 
-    const email = String(raw.email || raw.Email || '').trim();
-    const phone = String(raw.phone || raw.Phone || raw['Mobile'] || '').trim();
-    const company = String(raw.company || raw.Company || raw['Company Name'] || '').trim();
-    const city = String(raw.city || raw.City || '').trim();
-    const serviceInterest = String(raw.serviceInterest || raw['Service Interest'] || raw.Service || '').trim();
-    const notes = String(raw.notes || raw.Notes || '').trim();
+    const city = String(raw.city || raw.City || raw['Location'] || raw['Place'] || '').trim();
+    const serviceInterest = String(raw.serviceInterest || raw['Service Interest'] || raw.Service || raw['Requirement'] || '').trim();
+    const notes = String(raw.notes || raw.Notes || raw['Remarks'] || raw['Comments'] || '').trim();
     
-    let estimatedValue = raw.estimatedValue ?? raw['Estimated Value'] ?? raw.Value ?? raw.Budget;
+    let estimatedValue = raw.estimatedValue ?? raw['Estimated Value'] ?? raw.Value ?? raw.Budget ?? raw.Amount;
     if (estimatedValue !== undefined && estimatedValue !== null && estimatedValue !== '') {
       estimatedValue = Number(String(estimatedValue).replace(/[^0-9.-]+/g, '')) || 0;
     } else {
       estimatedValue = undefined;
     }
 
-    const division = normalizeDivision(raw.division || raw.Division);
-    const status = normalizeStatus(raw.status || raw.Status);
-    const source = normalizeSource(raw.source || raw.Source);
+    const division = normalizeDivision(raw.division || raw.Division || raw['Department']);
+    const status = normalizeStatus(raw.status || raw.Status || raw['Stage']);
+    const source = normalizeSource(raw.source || raw.Source || raw['Lead Source']);
 
     validData.push({
       name,

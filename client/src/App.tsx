@@ -397,6 +397,70 @@ export default function App() {
     setSuccess('Excel template downloaded. Fill it and upload below!');
   }
 
+  // Smart mapper for any Excel/CSV header variations
+  function mapRawRowToLead(raw: Record<string, any>) {
+    const keys = Object.keys(raw);
+    const getVal = (...patterns: string[]) => {
+      for (const p of patterns) {
+        for (const k of keys) {
+          const cleanK = k.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const cleanP = p.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (cleanK === cleanP || cleanK.includes(cleanP)) {
+            const v = raw[k];
+            if (v !== undefined && v !== null && String(v).trim() !== '') {
+              return String(v).trim();
+            }
+          }
+        }
+      }
+      return '';
+    };
+
+    const company = getVal('companyname', 'company', 'organization', 'business', 'firm', 'agency', 'store', 'shop');
+    const phone = getVal('phonenumber', 'mobilenumber', 'mobile', 'phone', 'cell', 'tel', 'whatsapp', 'contact');
+    const email = getVal('emailaddress', 'email', 'mailid', 'mail', 'e-mail');
+
+    let name = getVal('leadname', 'customername', 'clientname', 'fullname', 'contactperson', 'name', 'client', 'customer');
+    if (!name) {
+      if (company) name = company;
+      else if (phone) name = `Lead (${phone})`;
+      else if (email) name = email.split('@')[0];
+      else {
+        // Fallback to first non-empty text column
+        for (const k of keys) {
+          const v = String(raw[k] || '').trim();
+          if (v && !v.includes('@') && !/^\+?[0-9\s-]{7,15}$/.test(v)) {
+            name = v;
+            break;
+          }
+        }
+      }
+    }
+
+    const city = getVal('city', 'location', 'place', 'town', 'district', 'state', 'address');
+    const serviceInterest = getVal('serviceinterest', 'service', 'interest', 'requirement', 'product', 'project');
+    const rawVal = getVal('estimatedvalue', 'budget', 'amount', 'value', 'price', 'dealvalue', 'cost');
+    const estimatedValue = rawVal ? Number(rawVal.replace(/[^0-9.-]+/g, '')) || 0 : undefined;
+    const notes = getVal('notes', 'remarks', 'comment', 'description', 'details');
+    const division = getVal('division', 'department', 'vertical') || 'DIGITAL_SOLUTIONS';
+    const status = getVal('status', 'stage') || 'NEW';
+    const source = getVal('source', 'leadsource') || 'OTHER';
+
+    return {
+      name: name || 'Lead Prospect',
+      company,
+      phone,
+      email,
+      city,
+      serviceInterest,
+      division,
+      status,
+      source,
+      estimatedValue,
+      notes,
+    };
+  }
+
   // Handle Excel/CSV file selection
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -417,8 +481,9 @@ export default function App() {
           return;
         }
 
-        setBulkRows(rawJson);
-        setSuccess(`Loaded ${rawJson.length} rows from ${file.name}. Review preview and click Confirm.`);
+        const normalizedRows = rawJson.map(mapRawRowToLead);
+        setBulkRows(normalizedRows);
+        setSuccess(`Loaded ${normalizedRows.length} rows from ${file.name}. Review preview below.`);
       } catch (err: any) {
         setError(`Failed to read file: ${err.message}`);
       }
@@ -438,6 +503,15 @@ export default function App() {
         headers: authHeaders,
         body: JSON.stringify({ leads: bulkRows }),
       });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        const text = await res.text();
+        if (res.status === 404 || text.includes('Cannot POST') || text.includes('<!DOCTYPE')) {
+          throw new Error('Render backend is currently updating. Please click "Manual Deploy" -> "Deploy latest commit" in Render and retry.');
+        }
+        throw new Error(`Server returned error (${res.status}). Please check Render deployment.`);
+      }
 
       const data = await res.json();
       if (!res.ok) {
@@ -1453,31 +1527,19 @@ export default function App() {
                         <tr key={idx}>
                           <td>{idx + 1}</td>
                           <td>
-                            <b>
-                              {row.name ||
-                                row.Name ||
-                                row['Lead Name'] ||
-                                '—'}
-                            </b>
+                            <b>{row.name || '—'}</b>
+                          </td>
+                          <td>{row.company || '—'}</td>
+                          <td>{row.phone || '—'}</td>
+                          <td>{row.email || '—'}</td>
+                          <td>{row.division}</td>
+                          <td>
+                            <span className={`badge ${row.status?.toLowerCase() || 'open'}`}>
+                              {row.status}
+                            </span>
                           </td>
                           <td>
-                            {row.company ||
-                              row.Company ||
-                              row['Company Name'] ||
-                              '—'}
-                          </td>
-                          <td>{row.phone || row.Phone || '—'}</td>
-                          <td>{row.email || row.Email || '—'}</td>
-                          <td>
-                            {row.division ||
-                              row.Division ||
-                              'DIGITAL_SOLUTIONS'}
-                          </td>
-                          <td>{row.status || row.Status || 'NEW'}</td>
-                          <td>
-                            {row.estimatedValue ||
-                              row['Estimated Value'] ||
-                              '—'}
+                            {row.estimatedValue ? `₹${Number(row.estimatedValue).toLocaleString('en-IN')}` : '—'}
                           </td>
                         </tr>
                       ))}
