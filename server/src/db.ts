@@ -2,38 +2,34 @@ import { PrismaClient } from '@prisma/client';
 
 export function resolveDatabaseUrl(rawUrl?: string): string {
   if (!rawUrl) return '';
-  let url = rawUrl.trim();
+  let url = rawUrl.trim().replace(/^["']|["']$/g, '');
 
-  // Strip accidental surrounding quotes: "..." or '...'
-  url = url.replace(/^["']|["']$/g, '').trim();
+  // Safely extract credentials even if the password contains '@', '#', or special characters
+  const protocolEndIdx = url.indexOf('://');
+  const lastAtIdx = url.lastIndexOf('@');
 
-  // Ensure it starts with postgresql:// protocol
-  if (!url.startsWith('postgresql://') && !url.startsWith('postgres://')) {
-    url = `postgresql://${url.replace(/^[^/]*\/\//, '')}`;
-  }
+  if (protocolEndIdx !== -1 && lastAtIdx !== -1 && lastAtIdx > protocolEndIdx) {
+    const creds = url.substring(protocolEndIdx + 3, lastAtIdx);
+    const colonIdx = creds.indexOf(':');
 
-  // If set to ap-south-1, correct to ap-southeast-1 (Singapore)
-  url = url.replace('aws-0-ap-south-1.pooler.supabase.com', 'aws-0-ap-southeast-1.pooler.supabase.com');
+    if (colonIdx !== -1) {
+      const user = creds.substring(0, colonIdx);
+      const rawPassword = creds.substring(colonIdx + 1);
+      const afterAt = url.substring(lastAtIdx + 1);
 
-  // Ensure pooler username has the project ref
-  if (url.includes('pooler.supabase.com') && !url.includes('.iigpblexvkfveoclvwuk:')) {
-    url = url.replace('//postgres:', '//postgres.iigpblexvkfveoclvwuk:');
-  }
+      // Automatically URL-encode special characters like @ (%40), # (%23), etc.
+      const encodedPassword = encodeURIComponent(decodeURIComponent(rawPassword));
+      const poolerUser = user.includes('.') ? user : `${user}.iigpblexvkfveoclvwuk`;
+      const poolerHost = 'aws-0-ap-southeast-1.pooler.supabase.com:6543';
 
-  // Automatically convert Supabase IPv6 direct hostname to IPv4 connection pooler (ap-southeast-1)
-  const directMatch = url.match(
-    /^postgresql:\/\/([^:]+):([^@]+)@db\.([a-z0-9]+)\.supabase\.co(?::5432)?\/([^?]*)(?:\?(.*))?$/
-  );
+      let pathAndQuery = afterAt.includes('/') ? afterAt.substring(afterAt.indexOf('/')) : '/postgres';
+      if (!pathAndQuery.includes('pgbouncer=true')) {
+        pathAndQuery += (pathAndQuery.includes('?') ? '&' : '?') + 'pgbouncer=true';
+      }
 
-  if (directMatch) {
-    const [, user, password, projectRef, dbName, query] = directMatch;
-    const poolerUser = user.includes('.') ? user : `${user}.${projectRef}`;
-    const poolerHost = 'aws-0-ap-southeast-1.pooler.supabase.com:6543';
-    const existingParams = query ? query.split('&').filter((p) => !p.startsWith('pgbouncer=')) : [];
-    existingParams.push('pgbouncer=true');
-    const queryStr = existingParams.join('&');
-    const resolved = `postgresql://${poolerUser}:${password}@${poolerHost}/${dbName || 'postgres'}?${queryStr}`;
-    return resolved;
+      const resolved = `postgresql://${poolerUser}:${encodedPassword}@${poolerHost}${pathAndQuery}`;
+      return resolved;
+    }
   }
 
   return url;
