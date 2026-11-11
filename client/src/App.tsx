@@ -799,7 +799,12 @@ export default function App() {
         <form className="login-card" onSubmit={login}>
           <div className="brand-mark">N</div>
           <h1>Nexus Creative CRM</h1>
-          <p>Sign in to your business workspace</p>
+          <p>Web Development · Network Infrastructure · Billing SaaS</p>
+          <div className="division-pills" style={{ justifyContent: 'center', marginBottom: '8px' }}>
+            <span className="div-pill web">🌐 Web Development</span>
+            <span className="div-pill net">⚡ Network Infrastructure</span>
+            <span className="div-pill saas">💳 Billing SaaS</span>
+          </div>
           <label>Email</label>
           <input
             type="email"
@@ -816,7 +821,7 @@ export default function App() {
             placeholder="••••••••••••"
             required
           />
-          <button className="primary">Sign in</button>
+          <button className="primary">Sign in to Command Center</button>
           {error && <small className="error">{error}</small>}
           <small>
             Owner account must be created through the secure setup endpoint.
@@ -840,6 +845,11 @@ export default function App() {
         <div className="workspace">
           WORKSPACE <span>⌄</span>
           <b>Nexus Creative</b>
+          <div className="division-pills">
+            <span className="div-pill web">🌐 Web Dev</span>
+            <span className="div-pill net">⚡ Network Infra</span>
+            <span className="div-pill saas">💳 Billing SaaS</span>
+          </div>
         </div>
         <nav>
           {nav.map(([name, Icon]) => (
@@ -896,13 +906,15 @@ export default function App() {
           {/* Welcome Bar */}
           <div className="welcome">
             <div>
-              <p className="eyebrow">BUSINESS OVERVIEW</p>
+              <p className="eyebrow">
+                <span className="glow-dot"></span> WEB DEV · NETWORK INFRASTRUCTURE · BILLING SAAS
+              </p>
               <h1>
                 {section === 'Dashboard'
-                  ? 'Good morning, Haridass'
+                  ? 'Command Center — Good morning, Haridass'
                   : section}
               </h1>
-              <p>Manage leads, customers, and growth for Nexus Creative.</p>
+              <p>Enterprise operations for Web Development, High-speed Networks & SaaS Invoicing.</p>
             </div>
             {section === 'Customers' ? (
               <button
