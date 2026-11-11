@@ -2,7 +2,16 @@ import { PrismaClient } from '@prisma/client';
 
 export function resolveDatabaseUrl(rawUrl?: string): string {
   if (!rawUrl) return '';
-  let url = rawUrl.trim().replace(/^["']|["']$/g, '');
+  let url = rawUrl.trim();
+
+  // Strip accidental prefixes like 'DATABASE_URL=' or 'export DATABASE_URL='
+  const protoIdx = url.search(/postgres(ql)?:\/\//i);
+  if (protoIdx !== -1) {
+    url = url.substring(protoIdx);
+  }
+
+  // Strip accidental surrounding quotes
+  url = url.replace(/^["']|["']$/g, '').trim();
 
   // Safely extract credentials even if the password contains '@', '#', or special characters
   const protocolEndIdx = url.indexOf('://');
