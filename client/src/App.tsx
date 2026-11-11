@@ -152,6 +152,7 @@ export default function App() {
   const [bulkRows, setBulkRows] = useState<any[]>([]);
   const [bulkFileName, setBulkFileName] = useState('');
   const [isImporting, setIsImporting] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   // Form states
   const [leadForm, setLeadForm] = useState({
@@ -275,6 +276,7 @@ export default function App() {
   async function login(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setIsLoggingIn(true);
     try {
       const r = await fetch(`${API}/auth/login`, {
         method: 'POST',
@@ -286,7 +288,13 @@ export default function App() {
       localStorage.setItem('nexus_token', d.token);
       setToken(d.token);
     } catch (x: any) {
-      setError(x.message);
+      if (x.message === 'Failed to fetch' || x.message?.includes('fetch')) {
+        setError('Render backend is starting up (takes ~30s on free tier). Please wait a few seconds and click Sign in again.');
+      } else {
+        setError(x.message || 'Login failed');
+      }
+    } finally {
+      setIsLoggingIn(false);
     }
   }
 
@@ -633,7 +641,9 @@ export default function App() {
         throw new Error(data.error || 'Bulk upload failed');
       }
 
-      setSuccess(`🎉 Successfully imported ${data.inserted} leads! (${data.skipped} skipped)`);
+      const importedCount = data.imported ?? data.count ?? data.inserted ?? bulkRows.length;
+      const dupCount = data.duplicatesFiltered ?? data.skipped ?? 0;
+      setSuccess(`🎉 Successfully imported ${importedCount} leads!${dupCount > 0 ? ` (${dupCount} duplicates skipped)` : ''}`);
       setShowBulkModal(false);
       setBulkRows([]);
       setBulkFileName('');
@@ -816,7 +826,9 @@ export default function App() {
             placeholder="••••••••••••"
             required
           />
-          <button className="primary">Sign in</button>
+          <button className="primary" disabled={isLoggingIn}>
+            {isLoggingIn ? 'Signing in...' : 'Sign in'}
+          </button>
           {error && <small className="error">{error}</small>}
           <small>
             Owner account must be created through the secure setup endpoint.
