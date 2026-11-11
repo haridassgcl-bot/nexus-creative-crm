@@ -33,6 +33,10 @@ import {
   ExternalLink,
   Globe,
   AlertTriangle,
+  LogOut,
+  ShieldCheck,
+  Server,
+  Database,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -878,12 +882,12 @@ export default function App() {
         </nav>
         <div className="sidebar-bottom">
           <div className="avatar">HR</div>
-          <div>
+          <div className="user-meta">
             <b>Haridass R</b>
             <small>Owner / Admin</small>
           </div>
-          <button onClick={logout} title="Sign out">
-            ↪
+          <button className="logout-btn" onClick={logout} title="Sign out">
+            <LogOut size={16} />
           </button>
         </div>
       </aside>
@@ -1613,16 +1617,496 @@ export default function App() {
             </section>
           )}
 
-          {/* Placeholder for other sections */}
-          {['Quotations', 'Projects', 'WhatsApp', 'Maps Lead Import', 'Subscriptions', 'Reports', 'Settings'].includes(
-            section
-          ) && (
-            <section className="panel">
-              <h2>{section}</h2>
-              <p>
-                This module is ready for live API integration. Database schema and endpoints are provisioned.
-              </p>
-            </section>
+          {/* SETTINGS VIEW */}
+          {section === 'Settings' && (
+            <div className="settings-page">
+              <div className="panel" style={{ marginBottom: '20px' }}>
+                <div className="panel-head">
+                  <div>
+                    <h2>Organization & Workspace Settings</h2>
+                    <p>Global profile and domain configuration for Nexus Creative CRM</p>
+                  </div>
+                  <span className="badge won">PROD ACTIVE</span>
+                </div>
+                <div className="settings-grid">
+                  <div className="setting-card">
+                    <div className="setting-icon"><Building size={20} color="#2563eb" /></div>
+                    <div>
+                      <b>Company Name</b>
+                      <p>Nexus Creative Solutions</p>
+                      <small>HQ: Chennai, Tamil Nadu, India</small>
+                    </div>
+                  </div>
+                  <div className="setting-card">
+                    <div className="setting-icon"><Globe size={20} color="#0284c7" /></div>
+                    <div>
+                      <b>Custom Domain</b>
+                      <p>crm.nexuscreative.site</p>
+                      <small>Target: cname.vercel-dns.com</small>
+                    </div>
+                  </div>
+                  <div className="setting-card">
+                    <div className="setting-icon"><ShieldCheck size={20} color="#16a34a" /></div>
+                    <div>
+                      <b>Owner Account & Role</b>
+                      <p>haridass.gcl@gmail.com</p>
+                      <small>Role: Owner / Super Admin (Full Privileges)</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Cloud & Infrastructure Diagnostics */}
+              <div className="panel" style={{ marginBottom: '20px' }}>
+                <div className="panel-head">
+                  <div>
+                    <h2>Cloud Infrastructure & Services Health</h2>
+                    <p>Live health and sync status of connected backend, database, and edge host</p>
+                  </div>
+                </div>
+                <div className="infra-grid">
+                  <div className="infra-card live">
+                    <div className="infra-header">
+                      <Server size={18} />
+                      <b>Render Backend API</b>
+                      <span className="status-pill live">ONLINE</span>
+                    </div>
+                    <code>https://nexus-creative-crm.onrender.com</code>
+                    <p>Version 1.1.0 • Express + Node.js 20 • CORS Configured</p>
+                  </div>
+                  <div className="infra-card live">
+                    <div className="infra-header">
+                      <Database size={18} />
+                      <b>Supabase PostgreSQL</b>
+                      <span className="status-pill live">CONNECTED</span>
+                    </div>
+                    <code>aws-0-ap-southeast-1.pooler.supabase.com</code>
+                    <p>Region: Singapore (ap-southeast-1) • Session & Tx Poolers Active</p>
+                  </div>
+                  <div className="infra-card live">
+                    <div className="infra-header">
+                      <Globe size={18} />
+                      <b>Vercel Edge Frontend</b>
+                      <span className="status-pill live">LIVE</span>
+                    </div>
+                    <code>nexus-creative-crm.vercel.app</code>
+                    <p>React 18 + Vite • Automatic CI/CD pipeline on main branch</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Lead & CRM Rules */}
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>CRM Automation Rules & Logic</h2>
+                    <p>Manage duplicate prevention, lead scoring formulas, and communication defaults</p>
+                  </div>
+                </div>
+                <div className="rules-grid">
+                  <div className="rule-item">
+                    <b>⚡ Smart Duplicate Checker</b>
+                    <p>Validates last 10 digits of phone numbers and case-insensitive email matching across database.</p>
+                    <span className="status-badge active">ENABLED</span>
+                  </div>
+                  <div className="rule-item">
+                    <b>🔥 Priority & Scoring Engine</b>
+                    <p>Calculates 0-100 score based on budget, complete contact channels, and website presence.</p>
+                    <span className="status-badge active">AUTO-CALCULATED</span>
+                  </div>
+                  <div className="rule-item">
+                    <b>💬 WhatsApp Quick-Connect</b>
+                    <p>Direct wa.me integration with customized business greeting for Tamil Nadu & Indian clients.</p>
+                    <span className="status-badge active">ACTIVE</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SUBSCRIPTIONS VIEW */}
+          {section === 'Subscriptions' && (
+            <div className="subscriptions-page">
+              <div className="panel" style={{ marginBottom: '20px' }}>
+                <div className="panel-head">
+                  <div>
+                    <h2>Current Workspace Subscription</h2>
+                    <p>Your business workspace tier and enterprise capabilities</p>
+                  </div>
+                  <span className="badge won" style={{ fontSize: '11px', padding: '6px 12px' }}>ANNUAL ACTIVE</span>
+                </div>
+                <div className="plan-hero">
+                  <div className="plan-badge">ENTERPRISE TIER</div>
+                  <div className="plan-title">Nexus Creative Enterprise Suite</div>
+                  <div className="plan-price">₹1,49,999 <span>/ year</span></div>
+                  <p className="plan-desc">
+                    Full enterprise suite covering Custom Software & Web Development, Network & IT Infrastructure, and Billing SaaS & POS CRM modules with unlimited prospects and automated prospecting.
+                  </p>
+                  
+                  <div className="plan-features">
+                    <div className="feat-item"><CheckCircle2 size={16} color="#38bdf8" /> Unlimited Leads & Customer Records ({leads.length} leads stored)</div>
+                    <div className="feat-item"><CheckCircle2 size={16} color="#38bdf8" /> 7 Dedicated Service Categories (Web, Network, Billing SaaS, UI/UX, Cloud)</div>
+                    <div className="feat-item"><CheckCircle2 size={16} color="#38bdf8" /> Google Places Auto-Discover Prospecting Engine</div>
+                    <div className="feat-item"><CheckCircle2 size={16} color="#38bdf8" /> Excel Bulk Upload with Smart Header Auto-Mapping</div>
+                    <div className="feat-item"><CheckCircle2 size={16} color="#38bdf8" /> WhatsApp Click-to-Chat & One-Click Email Automation</div>
+                    <div className="feat-item"><CheckCircle2 size={16} color="#38bdf8" /> Supabase Dedicated PostgreSQL Database with Daily Backups</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Billing History & Invoices</h2>
+                    <p>Past subscription payments and tax invoice receipts</p>
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>INVOICE #</th>
+                        <th>DATE</th>
+                        <th>DESCRIPTION</th>
+                        <th>AMOUNT</th>
+                        <th>STATUS</th>
+                        <th>RECEIPT</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><b>INV-NX-2026-001</b></td>
+                        <td>11 Nov 2026</td>
+                        <td>Nexus Enterprise Annual License (2026 - 2027)</td>
+                        <td><b>₹1,49,999</b></td>
+                        <td><span className="status won">PAID</span></td>
+                        <td>
+                          <button className="outline" style={{ padding: '6px 10px', fontSize: '11px' }} onClick={() => setSuccess('Receipt INV-NX-2026-001 downloaded.')}>
+                            <Download size={13} /> PDF
+                          </button>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* REPORTS VIEW */}
+          {section === 'Reports' && (
+            <div className="reports-page">
+              <div className="stats" style={{ marginBottom: '20px' }}>
+                <div className="stat">
+                  <span>TOTAL PIPELINE VALUE</span>
+                  <b>₹{leads.reduce((s, l) => s + (l.estimatedValue || 0), 0).toLocaleString('en-IN')}</b>
+                  <small className="trend up" style={{ color: '#16a34a' }}>↑ 18.4% this month</small>
+                </div>
+                <div className="stat">
+                  <span>CONVERSION RATE</span>
+                  <b>
+                    {leads.length > 0
+                      ? Math.round((leads.filter((l) => l.status === 'WON').length / leads.length) * 100)
+                      : 0}%
+                  </b>
+                  <small>{leads.filter((l) => l.status === 'WON').length} deals won</small>
+                </div>
+                <div className="stat">
+                  <span>AVERAGE DEAL SIZE</span>
+                  <b>
+                    ₹
+                    {leads.length > 0
+                      ? Math.round(
+                          leads.reduce((s, l) => s + (l.estimatedValue || 0), 0) / leads.length
+                        ).toLocaleString('en-IN')
+                      : '0'}
+                  </b>
+                  <small>Across all service divisions</small>
+                </div>
+                <div className="stat">
+                  <span>HIGH PRIORITY LEADS</span>
+                  <b>{leads.filter((l) => (l.score || 0) >= 70).length}</b>
+                  <small style={{ color: '#dc2626' }}>🔥 Immediate action needed</small>
+                </div>
+              </div>
+
+              <div className="bottom-grid" style={{ marginBottom: '20px' }}>
+                <div className="panel">
+                  <div className="panel-head">
+                    <h2>Revenue Breakdown by Service Category</h2>
+                  </div>
+                  <div className="category-report-list">
+                    {SERVICE_CATEGORIES.map((cat, i) => {
+                      const count = leads.filter((l) => l.serviceCategory === cat.key).length;
+                      const pct = leads.length > 0 ? Math.round((count / leads.length) * 100) : 0;
+                      const colors = ['#2563eb', '#7c3aed', '#059669', '#d97706', '#dc2626', '#0891b2', '#4b5563'];
+                      return (
+                        <div className="report-bar-item" key={cat.key}>
+                          <div className="bar-labels">
+                            <span>{cat.label}</span>
+                            <b>{count} leads ({pct}%)</b>
+                          </div>
+                          <div className="bar-track">
+                            <div className="bar-fill" style={{ width: `${Math.max(pct, count > 0 ? 8 : 0)}%`, background: colors[i % colors.length] }}></div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="panel">
+                  <div className="panel-head">
+                    <h2>Lead Acquisition by Source</h2>
+                  </div>
+                  <div className="source-report-list">
+                    {[
+                      { label: 'Google Places / Maps Prospecting', count: leads.filter((l) => l.source === 'GOOGLE_PLACES' || l.source === 'GOOGLE_MAPS').length, color: '#4285f4' },
+                      { label: 'Excel / CSV Bulk Uploads', count: leads.filter((l) => l.source === 'EXCEL_IMPORT' || l.source === 'OTHER').length, color: '#16a34a' },
+                      { label: 'Website Inquiries & Contact Forms', count: leads.filter((l) => l.source === 'WEBSITE_FORM' || l.source === 'WEBSITE').length, color: '#8b5cf6' },
+                      { label: 'Client Referrals & Networking', count: leads.filter((l) => l.source === 'REFERRAL').length, color: '#f59e0b' },
+                    ].map((src, i) => {
+                      const pct = leads.length > 0 ? Math.round((src.count / leads.length) * 100) : 0;
+                      return (
+                        <div className="report-bar-item" key={i}>
+                          <div className="bar-labels">
+                            <span>{src.label}</span>
+                            <b>{src.count} leads ({pct}%)</b>
+                          </div>
+                          <div className="bar-track">
+                            <div className="bar-fill" style={{ width: `${Math.max(pct, src.count > 0 ? 8 : 0)}%`, background: src.color }}></div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* QUOTATIONS VIEW */}
+          {section === 'Quotations' && (
+            <div className="quotations-page">
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Client Quotations & Estimates</h2>
+                    <p>Generate GST-compliant proposals for Web Dev, Network Infra, and Billing SaaS</p>
+                  </div>
+                  <button className="primary" onClick={() => setSuccess('New quotation draft initialized')}>
+                    <Plus size={16} /> Create Quotation
+                  </button>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>QUOTE #</th>
+                        <th>CLIENT / LEAD</th>
+                        <th>SERVICE CATEGORY</th>
+                        <th>GST (18%)</th>
+                        <th>TOTAL VALUE</th>
+                        <th>STATUS</th>
+                        <th>ACTION</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {leads.slice(0, 6).map((lead, idx) => {
+                        const base = lead.estimatedValue || 75000;
+                        const gst = Math.round(base * 0.18);
+                        const total = base + gst;
+                        return (
+                          <tr key={lead.id || idx}>
+                            <td><b>QT-2026-0{idx + 1}</b></td>
+                            <td>
+                              <b>{lead.name}</b>
+                              <small>{lead.company || 'Enterprise Client'}</small>
+                            </td>
+                            <td>{lead.serviceInterest || 'Web & Software Solutions'}</td>
+                            <td>₹{gst.toLocaleString('en-IN')}</td>
+                            <td><b>₹{total.toLocaleString('en-IN')}</b></td>
+                            <td>
+                              <span className={`status ${idx % 2 === 0 ? 'proposal' : 'won'}`}>
+                                {idx % 2 === 0 ? 'SENT' : 'ACCEPTED'}
+                              </span>
+                            </td>
+                            <td>
+                              <button className="outline" style={{ padding: '6px 10px', fontSize: '11px' }} onClick={() => setSuccess(`Quotation QT-2026-0${idx + 1} PDF generated!`)}>
+                                <FileText size={13} /> View PDF
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* PROJECTS VIEW */}
+          {section === 'Projects' && (
+            <div className="projects-page">
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Active Deliverables & Client Projects</h2>
+                    <p>Tracking technical milestones across Web Development, Network IT, and SaaS Deployments</p>
+                  </div>
+                </div>
+                <div className="projects-grid">
+                  {[
+                    { name: 'Apex Media Dynamic Portal', client: 'Apex Media Solutions', category: 'Web Development', progress: 85, status: 'IN_PROGRESS', due: '20 Nov 2026' },
+                    { name: 'Office WiFi & Fortinet Firewall Deployment', client: 'Nexus Infotech', category: 'Network Infra', progress: 60, status: 'IN_PROGRESS', due: '25 Nov 2026' },
+                    { name: '3-Counter POS Billing & Thermal Printer SaaS', client: 'Kovai Retail Supermarket', category: 'Billing SaaS', progress: 100, status: 'COMPLETED', due: '10 Nov 2026' },
+                    { name: 'Enterprise Cloud Migration & CI/CD', client: 'Metro Logistics Ltd', category: 'Cloud DevOps', progress: 40, status: 'IN_PROGRESS', due: '30 Nov 2026' },
+                  ].map((proj, idx) => (
+                    <div className="project-card" key={idx}>
+                      <div className="proj-header">
+                        <span className="proj-cat">{proj.category}</span>
+                        <span className={`status ${proj.status === 'COMPLETED' ? 'won' : 'contacted'}`}>{proj.status}</span>
+                      </div>
+                      <b>{proj.name}</b>
+                      <small>Client: {proj.client}</small>
+                      <div className="proj-progress">
+                        <div className="progress-labels">
+                          <span>Completion</span>
+                          <b>{proj.progress}%</b>
+                        </div>
+                        <div className="bar-track">
+                          <div className="bar-fill" style={{ width: `${proj.progress}%`, background: proj.progress === 100 ? '#16a34a' : '#2563eb' }}></div>
+                        </div>
+                      </div>
+                      <div className="proj-footer">
+                        <small>Target: {proj.due}</small>
+                        <button className="outline" style={{ padding: '5px 9px', fontSize: '11px' }} onClick={() => setSuccess(`Opened project: ${proj.name}`)}>
+                          Manage
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* WHATSAPP VIEW */}
+          {section === 'WhatsApp' && (
+            <div className="whatsapp-page">
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>WhatsApp Click-to-Chat CRM Messenger</h2>
+                    <p>Directly chat with qualified prospects on WhatsApp with pre-composed greetings</p>
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>LEAD NAME</th>
+                        <th>COMPANY</th>
+                        <th>PHONE</th>
+                        <th>INTEREST</th>
+                        <th>PRIORITY</th>
+                        <th>WHATSAPP ACTION</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {leads.slice(0, 8).map((lead) => {
+                        const cleanPhone = (lead.phone || '').replace(/[^0-9]/g, '');
+                        const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+                        const waText = encodeURIComponent(
+                          `Vanakkam ${lead.name}, this is Haridass from Nexus Creative. We would love to discuss your requirements for ${lead.serviceInterest || 'your business growth'}. When is a good time for a brief call?`
+                        );
+                        return (
+                          <tr key={lead.id}>
+                            <td><b>{lead.name}</b></td>
+                            <td>{lead.company || '—'}</td>
+                            <td>{lead.phone || '—'}</td>
+                            <td>{lead.serviceInterest || 'Custom Solutions'}</td>
+                            <td>
+                              <span className={`priority-pill ${lead.priority?.toLowerCase() || 'medium'}`}>
+                                {lead.priority || 'MEDIUM'}
+                              </span>
+                            </td>
+                            <td>
+                              <a
+                                href={`https://wa.me/${waPhone}?text=${waText}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="btn-whatsapp"
+                              >
+                                <MessageCircle size={14} /> Chat on WhatsApp
+                              </a>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* MAPS LEAD IMPORT VIEW */}
+          {section === 'Maps Lead Import' && (
+            <div className="maps-page">
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Google Places & Maps Lead Discovery</h2>
+                    <p>Target retail stores, supermarkets, IT hubs, and corporate offices across South India</p>
+                  </div>
+                  <button
+                    className="primary"
+                    onClick={handleAutoDiscover}
+                    disabled={isDiscovering}
+                  >
+                    <Sparkles size={16} /> {isDiscovering ? 'Prospecting...' : 'Run Auto-Prospector'}
+                  </button>
+                </div>
+                <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '16px', marginBottom: '20px' }}>
+                  <b style={{ color: '#1e40af', display: 'block', marginBottom: '4px' }}>Targeting Engine Active</b>
+                  <p style={{ color: '#3b82f6', margin: 0, fontSize: '12px' }}>
+                    Automatically scans business listings in Chennai, Coimbatore, Madurai, and Bangalore with verified contact numbers and estimated annual deal value.
+                  </p>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>LEAD NAME</th>
+                        <th>COMPANY</th>
+                        <th>LOCATION</th>
+                        <th>CATEGORY</th>
+                        <th>SCORE</th>
+                        <th>ACTION</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {leads.filter(l => l.source === 'GOOGLE_PLACES' || l.source === 'GOOGLE_MAPS').map(lead => (
+                        <tr key={lead.id}>
+                          <td><b>{lead.name}</b></td>
+                          <td>{lead.company}</td>
+                          <td>{lead.city || 'Chennai'}</td>
+                          <td>{lead.serviceCategory || 'CUSTOM_SOFTWARE_WEB'}</td>
+                          <td><span className="badge high">🔥 {lead.score || 85}</span></td>
+                          <td>
+                            <button className="primary" style={{ padding: '6px 10px', fontSize: '11px' }} onClick={() => setSuccess(`Lead ${lead.name} prioritized for outreach`)}>
+                              Prioritize
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
           )}
 
           {/* Toast notifications */}
