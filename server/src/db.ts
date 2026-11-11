@@ -4,6 +4,14 @@ export function resolveDatabaseUrl(rawUrl?: string): string {
   if (!rawUrl) return '';
   let url = rawUrl.trim();
 
+  // Strip accidental surrounding quotes: "..." or '...'
+  url = url.replace(/^["']|["']$/g, '').trim();
+
+  // Ensure it starts with postgresql:// protocol
+  if (!url.startsWith('postgresql://') && !url.startsWith('postgres://')) {
+    url = `postgresql://${url.replace(/^[^/]*\/\//, '')}`;
+  }
+
   // If set to ap-south-1, correct to ap-southeast-1 (Singapore)
   url = url.replace('aws-0-ap-south-1.pooler.supabase.com', 'aws-0-ap-southeast-1.pooler.supabase.com');
 
