@@ -273,8 +273,14 @@ export default function App() {
   }, [token, q, statusFilter, divisionFilter, categoryFilter, priorityFilter, sourceFilter]);
 
   function logout() {
-    localStorage.removeItem('nexus_token');
+    try {
+      localStorage.removeItem('nexus_token');
+      sessionStorage.clear();
+    } catch {
+      // ignore
+    }
     setToken('');
+    window.location.reload();
   }
 
   async function login(e: React.FormEvent) {
@@ -886,7 +892,7 @@ export default function App() {
             <b>Haridass R</b>
             <small>Owner / Admin</small>
           </div>
-          <button className="logout-btn" onClick={logout} title="Sign out">
+          <button type="button" className="logout-btn" onClick={logout} title="Sign out of CRM">
             <LogOut size={16} />
           </button>
         </div>
@@ -901,10 +907,13 @@ export default function App() {
           </div>
           <div className="header-right">
             <span className="today">Chennai · India</span>
-            <button className="icon-btn">
+            <button type="button" className="icon-btn" title="Notifications">
               <Bell size={18} />
             </button>
-            <div className="avatar">HR</div>
+            <div className="avatar" onClick={logout} title="Haridass R (Click to Sign out)" style={{ cursor: 'pointer' }}>HR</div>
+            <button type="button" className="header-logout-btn" onClick={logout} title="Sign out of CRM">
+              <LogOut size={15} /> Sign out
+            </button>
           </div>
         </header>
 
@@ -1647,11 +1656,20 @@ export default function App() {
                   </div>
                   <div className="setting-card">
                     <div className="setting-icon"><ShieldCheck size={20} color="#16a34a" /></div>
-                    <div>
+                    <div style={{ flex: 1 }}>
                       <b>Owner Account & Role</b>
                       <p>haridass.gcl@gmail.com</p>
                       <small>Role: Owner / Super Admin (Full Privileges)</small>
                     </div>
+                    <button
+                      type="button"
+                      className="outline"
+                      style={{ borderColor: '#fca5a5', color: '#b91c1c', padding: '6px 12px', fontSize: '11px', alignSelf: 'center' }}
+                      onClick={logout}
+                      title="Sign out from this device"
+                    >
+                      <LogOut size={13} /> Sign out
+                    </button>
                   </div>
                 </div>
               </div>

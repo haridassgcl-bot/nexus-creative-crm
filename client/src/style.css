@@ -64,16 +64,25 @@
 .duplicate-alert b{color:#78350f}
 
 /* Refined Sidebar & User Profile Bar matching user UI */
-.sidebar{background:#09101d!important}
-nav button{transition:all 0.15s ease}
+.sidebar{width:252px;background:#09101d!important;color:#dce5f5;position:fixed;inset:0 auto 0 0;padding:18px 12px 10px!important;display:flex!important;flex-direction:column!important;height:100vh!important;box-sizing:border-box!important;z-index:100!important}
+.brand{padding:0 8px 18px!important}
+.workspace{padding:10px 8px!important;font-size:9.5px!important}
+.sidebar nav{display:flex!important;flex-direction:column!important;gap:3px!important;margin-top:10px!important;flex:1 1 auto!important;overflow-y:auto!important;overflow-x:hidden!important;padding-right:4px;scrollbar-width:thin;scrollbar-color:#1e293b transparent}
+.sidebar nav::-webkit-scrollbar{width:4px}
+.sidebar nav::-webkit-scrollbar-thumb{background:#1e293b;border-radius:4px}
+nav button{padding:8px 10px!important;font-size:12.5px!important;gap:10px!important;transition:all 0.15s ease}
 nav button.active{background:#14243b!important;color:#ffffff!important;box-shadow:inset 3.5px 0 0 #0284c7!important;font-weight:600}
 nav button.active svg{color:#38bdf8!important}
-.sidebar-bottom{margin-top:auto;border-top:1px solid rgba(255,255,255,0.08)!important;padding:16px 6px 4px!important;display:flex;align-items:center;gap:11px!important}
-.sidebar-bottom .avatar{width:38px!important;height:38px!important;border-radius:50%!important;background:linear-gradient(135deg,#2563eb,#7c3aed)!important;color:#fff!important;font-weight:700!important;font-size:13px!important;box-shadow:0 4px 12px rgba(37,99,235,0.35)!important;display:grid!important;place-items:center!important;flex-shrink:0}
-.user-meta b{font-size:13.5px!important;font-weight:700!important;color:#ffffff!important;line-height:1.2;display:block}
-.user-meta small{font-size:11px!important;font-weight:500!important;color:#38bdf8!important;line-height:1.2;display:block;margin-top:3px}
-.logout-btn{margin-left:auto;width:34px;height:34px;background:#0b1322!important;border:1px solid #1e2e48!important;border-radius:8px!important;display:flex!important;align-items:center!important;justify-content:center!important;color:#94a3b8!important;cursor:pointer;transition:all 0.2s ease}
+.sidebar-bottom{flex-shrink:0!important;margin-top:auto!important;border-top:1px solid rgba(255,255,255,0.08)!important;padding:12px 4px 4px!important;display:flex!important;align-items:center;gap:10px!important;background:#09101d!important}
+.sidebar-bottom .avatar{width:36px!important;height:36px!important;border-radius:50%!important;background:linear-gradient(135deg,#2563eb,#7c3aed)!important;color:#fff!important;font-weight:700!important;font-size:12px!important;box-shadow:0 4px 12px rgba(37,99,235,0.35)!important;display:grid!important;place-items:center!important;flex-shrink:0}
+.user-meta b{font-size:13px!important;font-weight:700!important;color:#ffffff!important;line-height:1.2;display:block}
+.user-meta small{font-size:11px!important;font-weight:500!important;color:#38bdf8!important;line-height:1.2;display:block;margin-top:2px}
+.logout-btn{margin-left:auto;width:34px;height:34px;background:#0b1322!important;border:1px solid #1e2e48!important;border-radius:8px!important;display:flex!important;align-items:center!important;justify-content:center!important;color:#94a3b8!important;cursor:pointer;transition:all 0.2s ease;flex-shrink:0}
 .logout-btn:hover{background:#1e293b!important;color:#f87171!important;border-color:#ef4444!important;transform:translateY(-1px)}
+
+/* Header Logout Button */
+.header-logout-btn{display:inline-flex!important;align-items:center!important;gap:6px!important;background:#fef2f2!important;color:#dc2626!important;border:1px solid #fecaca!important;border-radius:6px!important;padding:7px 12px!important;font:600 12px 'DM Sans',sans-serif!important;cursor:pointer!important;transition:all 0.15s ease!important}
+.header-logout-btn:hover{background:#fee2e2!important;border-color:#ef4444!important}
 
 /* Settings & Diagnostics */
 .settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:14px}
