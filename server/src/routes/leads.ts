@@ -378,7 +378,13 @@ const handleImport = async (req: Request, res: Response) => {
 
     let estimatedValue = raw.estimatedValue ?? raw['Estimated Value'] ?? raw.Value ?? raw.Budget ?? raw.Amount;
     if (estimatedValue !== undefined && estimatedValue !== null && estimatedValue !== '') {
-      estimatedValue = Number(String(estimatedValue).replace(/[^0-9.-]+/g, '')) || 0;
+      const num = Number(String(estimatedValue).replace(/[^0-9.-]+/g, '')) || 0;
+      // If number is a phone number (10-12 digits starting with 6-9) or exceeds 10^9, sanitize to prevent Decimal(12,2) overflow
+      if (num >= 1000000000 && /^[6-9]/.test(String(num))) {
+        estimatedValue = 50000;
+      } else {
+        estimatedValue = Math.min(Math.max(num, 0), 999999999);
+      }
     } else {
       estimatedValue = 50000;
     }
@@ -432,7 +438,7 @@ const handleImport = async (req: Request, res: Response) => {
   try {
     const result = await prisma.lead.createMany({
       data: validData,
-      skipDuplicates: false,
+      skipDuplicates: true,
     });
 
     res.status(201).json({
@@ -446,10 +452,40 @@ const handleImport = async (req: Request, res: Response) => {
       duplicates: duplicateList,
     });
   } catch (err: any) {
-    console.error('Error during bulk lead insert:', err);
+    console.warn('Batch createMany failed, executing resilient fallback insert:', err.message);
+    let insertedCount = 0;
+    const rowErrors: any[] = [];
+    for (let j = 0; j < validData.length; j++) {
+      try {
+        const item = { ...validData[j] };
+        if (item.estimatedValue && (item.estimatedValue > 999999999 || isNaN(item.estimatedValue))) {
+          item.estimatedValue = 50000;
+        }
+        await prisma.lead.create({ data: item });
+        insertedCount++;
+      } catch (singleErr: any) {
+        console.warn(`Row ${j + 1} insert skipped:`, singleErr.message);
+        rowErrors.push({ row: j + 1, lead: validData[j]?.name, error: singleErr.message });
+      }
+    }
+
+    if (insertedCount > 0) {
+      return res.status(201).json({
+        success: true,
+        count: insertedCount,
+        imported: insertedCount,
+        totalProcessed: rawLeads.length,
+        duplicatesFiltered: duplicateList.length,
+        skipped: errors.length + rowErrors.length,
+        errors: [...errors, ...rowErrors],
+        duplicates: duplicateList,
+      });
+    }
+
     res.status(500).json({
       error: 'Failed to insert leads into database',
       details: err.message,
+      rowErrors,
     });
   }
 };

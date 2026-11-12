@@ -593,8 +593,16 @@ export default function App() {
       else if (lowerSheet.includes('branding') || lowerSheet.includes('ui') || lowerSheet.includes('ux')) serviceInterest = 'Branding & UI/UX';
     }
 
-    const rawVal = getVal('estimatedvalue', 'budget', 'amount', 'value', 'price', 'dealvalue', 'cost');
-    const estimatedValue = rawVal ? Number(rawVal.replace(/[^0-9.-]+/g, '')) || 0 : undefined;
+    const rawVal = getVal('estimatedvalue', 'budget', 'amount', 'dealvalue', 'cost', 'price');
+    let estimatedValue: number | undefined = undefined;
+    if (rawVal) {
+      const parsed = Number(rawVal.replace(/[^0-9.-]+/g, '')) || 0;
+      if (parsed >= 1000000000 && /^[6-9]/.test(String(parsed))) {
+        estimatedValue = undefined;
+      } else {
+        estimatedValue = Math.min(Math.max(parsed, 0), 999999999);
+      }
+    }
     let notes = getVal('notes', 'remarks', 'comment', 'description', 'details');
     if (sheetName && sheetName !== 'Sheet1') {
       notes = notes ? `[Sheet: ${sheetName}] ${notes}` : `[Sheet: ${sheetName}]`;
@@ -724,7 +732,8 @@ export default function App() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Bulk upload failed');
+        const msg = data.details ? `${data.error}: ${data.details}` : (data.error || 'Bulk upload failed');
+        throw new Error(msg);
       }
 
       const importedCount = data.imported ?? data.count ?? data.inserted ?? bulkRows.length;
