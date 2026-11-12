@@ -84,6 +84,12 @@ nav button.active svg{color:#38bdf8!important}
 .header-logout-btn{display:inline-flex!important;align-items:center!important;gap:6px!important;background:#fef2f2!important;color:#dc2626!important;border:1px solid #fecaca!important;border-radius:6px!important;padding:7px 12px!important;font:600 12px 'DM Sans',sans-serif!important;cursor:pointer!important;transition:all 0.15s ease!important}
 .header-logout-btn:hover{background:#fee2e2!important;border-color:#ef4444!important}
 
+/* Multi-Sheet Excel Tabs */
+.sheet-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 4px}
+.sheet-tab{padding:5px 12px;border-radius:20px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:11px;font-weight:600;cursor:pointer;transition:all 0.15s ease}
+.sheet-tab:hover{background:#f1f5f9;border-color:#94a3b8}
+.sheet-tab.active{background:#0284c7!important;color:#fff!important;border-color:#0284c7!important;box-shadow:0 2px 6px rgba(2,132,199,0.25)}
+
 /* Settings & Diagnostics */
 .settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:14px}
 .setting-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px;display:flex;gap:14px;align-items:flex-start}

@@ -153,6 +153,8 @@ export default function App() {
   const [isDiscovering, setIsDiscovering] = useState(false);
 
   // Bulk Upload states
+  const [bulkSheets, setBulkSheets] = useState<{ name: string; count: number; rows: any[] }[]>([]);
+  const [selectedSheet, setSelectedSheet] = useState<string>('ALL');
   const [bulkRows, setBulkRows] = useState<any[]>([]);
   const [bulkFileName, setBulkFileName] = useState('');
   const [isImporting, setIsImporting] = useState(false);
@@ -530,8 +532,8 @@ export default function App() {
     setSuccess('Excel template downloaded. Fill it and upload below!');
   }
 
-  // Smart mapper for any Excel/CSV header variations
-  function mapRawRowToLead(raw: Record<string, any>) {
+  // Smart mapper for any Excel/CSV header variations across sheets
+  function mapRawRowToLead(raw: Record<string, any>, sheetName?: string) {
     const keys = Object.keys(raw);
     const getVal = (...patterns: string[]) => {
       for (const p of patterns) {
@@ -570,14 +572,44 @@ export default function App() {
       }
     }
 
-    const city = getVal('city', 'location', 'place', 'town', 'district', 'state', 'address');
-    const serviceInterest = getVal('serviceinterest', 'service', 'interest', 'requirement', 'product', 'project');
+    let city = getVal('city', 'location', 'place', 'town', 'district', 'state', 'address');
+    if (!city && sheetName) {
+      const lowerSheet = sheetName.toLowerCase();
+      if (lowerSheet.includes('chennai')) city = 'Chennai';
+      else if (lowerSheet.includes('coimbatore')) city = 'Coimbatore';
+      else if (lowerSheet.includes('madurai')) city = 'Madurai';
+      else if (lowerSheet.includes('bangalore') || lowerSheet.includes('bengaluru')) city = 'Bangalore';
+      else if (lowerSheet.includes('salem')) city = 'Salem';
+      else if (lowerSheet.includes('trichy')) city = 'Trichy';
+    }
+
+    let serviceInterest = getVal('serviceinterest', 'service', 'interest', 'requirement', 'product', 'project');
+    if (!serviceInterest && sheetName) {
+      const lowerSheet = sheetName.toLowerCase();
+      if (lowerSheet.includes('web') || lowerSheet.includes('software')) serviceInterest = 'Web & Software Solutions';
+      else if (lowerSheet.includes('network') || lowerSheet.includes('wifi') || lowerSheet.includes('firewall')) serviceInterest = 'Network Infrastructure';
+      else if (lowerSheet.includes('billing') || lowerSheet.includes('pos') || lowerSheet.includes('saas')) serviceInterest = 'Billing & POS SaaS';
+      else if (lowerSheet.includes('seo') || lowerSheet.includes('marketing')) serviceInterest = 'Digital Marketing & SEO';
+      else if (lowerSheet.includes('branding') || lowerSheet.includes('ui') || lowerSheet.includes('ux')) serviceInterest = 'Branding & UI/UX';
+    }
+
     const rawVal = getVal('estimatedvalue', 'budget', 'amount', 'value', 'price', 'dealvalue', 'cost');
     const estimatedValue = rawVal ? Number(rawVal.replace(/[^0-9.-]+/g, '')) || 0 : undefined;
-    const notes = getVal('notes', 'remarks', 'comment', 'description', 'details');
-    const division = getVal('division', 'department', 'vertical') || 'DIGITAL_SOLUTIONS';
+    let notes = getVal('notes', 'remarks', 'comment', 'description', 'details');
+    if (sheetName && sheetName !== 'Sheet1') {
+      notes = notes ? `[Sheet: ${sheetName}] ${notes}` : `[Sheet: ${sheetName}]`;
+    }
+
+    let division = getVal('division', 'department', 'vertical');
+    if (!division && sheetName) {
+      const lowerSheet = sheetName.toLowerCase();
+      if (lowerSheet.includes('network') || lowerSheet.includes('wifi') || lowerSheet.includes('infra')) division = 'NETWORK_INFRASTRUCTURE';
+      else if (lowerSheet.includes('billing') || lowerSheet.includes('pos') || lowerSheet.includes('saas')) division = 'BILLING_SAAS';
+    }
+    if (!division) division = 'DIGITAL_SOLUTIONS';
+
     const status = getVal('status', 'stage') || 'NEW';
-    const source = getVal('source', 'leadsource') || 'OTHER';
+    const source = getVal('source', 'leadsource') || 'EXCEL_IMPORT';
 
     return {
       name: name || 'Lead Prospect',
@@ -591,37 +623,81 @@ export default function App() {
       source,
       estimatedValue,
       notes,
+      _sheet: sheetName || 'Default',
     };
   }
 
-  // Handle Excel/CSV file selection
+  // Handle Excel/CSV file selection across ALL sheets
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setBulkFileName(file.name);
+    setError('');
 
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
         const bstr = evt.target?.result;
         const workbook = XLSX.read(bstr, { type: 'binary' });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        const rawJson: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
 
-        if (!rawJson.length) {
-          setError('The uploaded Excel sheet contains no data rows.');
+        if (!workbook.SheetNames || !workbook.SheetNames.length) {
+          setError('The uploaded workbook contains no sheets.');
           return;
         }
 
-        const normalizedRows = rawJson.map(mapRawRowToLead);
-        setBulkRows(normalizedRows);
-        setSuccess(`Loaded ${normalizedRows.length} rows from ${file.name}. Review preview below.`);
+        const analyzedSheets: { name: string; count: number; rows: any[] }[] = [];
+        let allCombinedRows: any[] = [];
+
+        // Loop over EVERY sheet in the workbook
+        for (const sName of workbook.SheetNames) {
+          const ws = workbook.Sheets[sName];
+          if (!ws) continue;
+          const rawSheetJson: any[] = XLSX.utils.sheet_to_json(ws, { defval: '' });
+          if (rawSheetJson && rawSheetJson.length > 0) {
+            const mappedRows = rawSheetJson.map((row) => mapRawRowToLead(row, sName));
+            analyzedSheets.push({
+              name: sName,
+              count: mappedRows.length,
+              rows: mappedRows,
+            });
+            allCombinedRows = allCombinedRows.concat(mappedRows);
+          }
+        }
+
+        if (!allCombinedRows.length) {
+          setError('The uploaded Excel/CSV file contains no data rows across any of its sheets.');
+          setBulkSheets([]);
+          setBulkRows([]);
+          return;
+        }
+
+        setBulkSheets(analyzedSheets);
+        setSelectedSheet('ALL');
+        setBulkRows(allCombinedRows);
+
+        if (analyzedSheets.length > 1) {
+          const breakdown = analyzedSheets.map((s) => `${s.name}: ${s.count}`).join(', ');
+          setSuccess(`📊 Analyzed all ${analyzedSheets.length} sheets (${breakdown}) — Total ${allCombinedRows.length} leads loaded across entire file!`);
+        } else {
+          setSuccess(`Loaded ${allCombinedRows.length} leads from ${analyzedSheets[0].name}. Review preview below.`);
+        }
       } catch (err: any) {
         setError(`Failed to read file: ${err.message}`);
       }
     };
     reader.readAsBinaryString(file);
+  }
+
+  // Switch sheet view or filter
+  function handleSheetChange(targetSheet: string) {
+    setSelectedSheet(targetSheet);
+    if (targetSheet === 'ALL') {
+      const allRows = bulkSheets.flatMap((s) => s.rows);
+      setBulkRows(allRows);
+    } else {
+      const sheet = bulkSheets.find((s) => s.name === targetSheet);
+      setBulkRows(sheet ? sheet.rows : []);
+    }
   }
 
   // Submit Bulk Upload to backend
@@ -656,6 +732,8 @@ export default function App() {
       setSuccess(`🎉 Successfully imported ${importedCount} leads!${dupCount > 0 ? ` (${dupCount} duplicates skipped)` : ''}`);
       setShowBulkModal(false);
       setBulkRows([]);
+      setBulkSheets([]);
+      setSelectedSheet('ALL');
       setBulkFileName('');
       loadLeads();
     } catch (err: any) {
@@ -2148,6 +2226,8 @@ export default function App() {
                 onClick={() => {
                   setShowBulkModal(false);
                   setBulkRows([]);
+                  setBulkSheets([]);
+                  setSelectedSheet('ALL');
                   setBulkFileName('');
                 }}
               >
@@ -2224,6 +2304,97 @@ export default function App() {
               />
             </div>
 
+            {bulkSheets.length > 1 && (
+              <div
+                style={{
+                  background: '#f0fdf4',
+                  border: '1px solid #bbf7d0',
+                  borderRadius: '8px',
+                  padding: '12px 14px',
+                  marginBottom: '12px',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '6px',
+                  }}
+                >
+                  <b
+                    style={{
+                      color: '#166534',
+                      fontSize: '12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <Sparkles size={15} color="#16a34a" /> Multi-Sheet Excel File Analyzed: {bulkSheets.length} Sheets Detected
+                  </b>
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: '#15803d',
+                      background: '#dcfce7',
+                      padding: '2px 8px',
+                      borderRadius: '12px',
+                    }}
+                  >
+                    {bulkSheets.reduce((sum, s) => sum + s.count, 0)} Total Leads Across All Sheets
+                  </span>
+                </div>
+                <p style={{ margin: '0 0 8px', fontSize: '11px', color: '#15803d' }}>
+                  All sheets are extracted and ready to import simultaneously. Click a sheet below to review or filter:
+                </p>
+                <div className="sheet-tabs">
+                  <button
+                    type="button"
+                    className={`sheet-tab ${selectedSheet === 'ALL' ? 'active' : ''}`}
+                    onClick={() => handleSheetChange('ALL')}
+                  >
+                    ✨ All Sheets Combined ({bulkSheets.reduce((sum, s) => sum + s.count, 0)})
+                  </button>
+                  {bulkSheets.map((s) => (
+                    <button
+                      type="button"
+                      key={s.name}
+                      className={`sheet-tab ${selectedSheet === s.name ? 'active' : ''}`}
+                      onClick={() => handleSheetChange(s.name)}
+                    >
+                      📄 {s.name} ({s.count})
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {bulkSheets.length === 1 && (
+              <div
+                style={{
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  padding: '10px 14px',
+                  marginBottom: '12px',
+                  fontSize: '11px',
+                  color: '#475569',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <span>
+                  Single sheet analyzed: <b>{bulkSheets[0].name}</b> ({bulkSheets[0].count} leads detected)
+                </span>
+                <span className="badge completed" style={{ fontSize: '10px' }}>
+                  Ready to Import
+                </span>
+              </div>
+            )}
+
             {bulkRows.length > 0 && (
               <div>
                 <div
@@ -2235,7 +2406,7 @@ export default function App() {
                   }}
                 >
                   <b style={{ fontSize: 12, color: '#1e293b' }}>
-                    Preview of first {Math.min(5, bulkRows.length)} rows ({bulkRows.length} total rows detected)
+                    Preview of first {Math.min(5, bulkRows.length)} rows ({bulkRows.length} total rows {selectedSheet === 'ALL' && bulkSheets.length > 1 ? 'across all sheets' : `in ${selectedSheet}`})
                   </b>
                   <span className="badge completed" style={{ fontSize: 10 }}>
                     Ready to Import
@@ -2253,6 +2424,7 @@ export default function App() {
                     <thead>
                       <tr>
                         <th>#</th>
+                        {bulkSheets.length > 1 && <th>SHEET</th>}
                         <th>LEAD NAME</th>
                         <th>COMPANY</th>
                         <th>PHONE</th>
@@ -2266,6 +2438,11 @@ export default function App() {
                       {bulkRows.slice(0, 5).map((row, idx) => (
                         <tr key={idx}>
                           <td>{idx + 1}</td>
+                          {bulkSheets.length > 1 && (
+                            <td>
+                              <span className="badge source">{row._sheet}</span>
+                            </td>
+                          )}
                           <td>
                             <b>{row.name || '—'}</b>
                           </td>
@@ -2296,6 +2473,8 @@ export default function App() {
                 onClick={() => {
                   setShowBulkModal(false);
                   setBulkRows([]);
+                  setBulkSheets([]);
+                  setSelectedSheet('ALL');
                   setBulkFileName('');
                 }}
               >
@@ -2307,7 +2486,9 @@ export default function App() {
                 disabled={!bulkRows.length || isImporting}
                 onClick={handleConfirmBulkUpload}
               >
-                {isImporting ? 'Importing...' : `Import ${bulkRows.length} Leads`}
+                {isImporting
+                  ? 'Importing...'
+                  : `Import ${bulkRows.length} Leads ${selectedSheet === 'ALL' && bulkSheets.length > 1 ? `(All ${bulkSheets.length} Sheets)` : selectedSheet !== 'ALL' ? `(${selectedSheet})` : ''}`}
               </button>
             </div>
           </div>
