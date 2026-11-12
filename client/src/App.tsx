@@ -424,6 +424,29 @@ export default function App() {
     }
   }
 
+  // Clean invalid phone / low priority leads
+  async function handleCleanJunkLeads() {
+    if (
+      !window.confirm(
+        'Are you sure you want to remove all leads with no valid phone number or marked as Low Priority?'
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await fetch(`${API}/crm/leads/cleanup`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Cleanup failed');
+      setSuccess(`🧹 ${data.message || 'Cleaned up invalid leads successfully!'}`);
+      loadLeads(1, pageSize);
+    } catch (err: any) {
+      setError(err.message || 'Cleanup error');
+    }
+  }
+
   // WhatsApp Click-to-Chat
   function openWhatsApp(lead: Lead) {
     if (!lead.phone) {
@@ -1614,6 +1637,14 @@ export default function App() {
                     title="Export all leads to Excel"
                   >
                     <Download size={15} /> Export
+                  </button>
+                  <button
+                    className="outline"
+                    onClick={handleCleanJunkLeads}
+                    title="Remove leads with no valid phone or marked as low priority"
+                    style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                  >
+                    <Trash2 size={14} /> Clean Low Priority
                   </button>
                   <button
                     className="primary"

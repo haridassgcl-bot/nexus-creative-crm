@@ -764,6 +764,40 @@ router.patch('/:id', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
+// POST /cleanup - Bulk delete unreachable / low priority / invalid phone leads
+// -----------------------------------------------------------------------------
+router.post('/cleanup', async (req, res) => {
+  try {
+    const all = await prisma.lead.findMany({ select: { id: true, phone: true, priority: true } });
+    const invalidIds = all
+      .filter((x) => {
+        const cleanDigits = x.phone ? x.phone.replace(/[^0-9]/g, '') : '';
+        const isNoPhone = !x.phone || cleanDigits.length < 7;
+        const isLowPriority = x.priority === 'LOW';
+        return isNoPhone || isLowPriority;
+      })
+      .map((x) => x.id);
+
+    if (invalidIds.length === 0) {
+      return res.json({ success: true, message: 'All leads in CRM already have valid phone numbers and priorities.', deletedCount: 0 });
+    }
+
+    const delResult = await prisma.lead.deleteMany({
+      where: { id: { in: invalidIds } },
+    });
+
+    res.json({
+      success: true,
+      message: `Cleaned up ${delResult.count} invalid/low-priority leads.`,
+      deletedCount: delResult.count,
+    });
+  } catch (err: any) {
+    console.error('Error during leads cleanup:', err);
+    res.status(500).json({ error: 'Failed to clean up leads', details: err.message });
+  }
+});
+
+// -----------------------------------------------------------------------------
 // DELETE lead
 // -----------------------------------------------------------------------------
 router.delete('/:id', async (req, res) => {
