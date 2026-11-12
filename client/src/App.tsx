@@ -37,8 +37,10 @@ import {
   ShieldCheck,
   Server,
   Database,
+  Printer,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
 
 const API =
   import.meta.env.VITE_API_URL ||
@@ -149,8 +151,22 @@ export default function App() {
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [taskLeadId, setTaskLeadId] = useState('');
+  const [showQuoteModal, setShowQuoteModal] = useState(false);
+  const [quotePreview, setQuotePreview] = useState<any | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState('');
   const [isDiscovering, setIsDiscovering] = useState(false);
+
+  // Quote form state
+  const [quoteForm, setQuoteForm] = useState({
+    quoteNo: 'QT-2026-01',
+    leadId: '',
+    clientName: '',
+    companyName: '',
+    phone: '',
+    email: '',
+    serviceInterest: 'Custom Web & Software Development',
+    baseAmount: 75000,
+  });
 
   // Bulk Upload states
   const [bulkSheets, setBulkSheets] = useState<{ name: string; count: number; rows: any[] }[]>([]);
@@ -530,6 +546,289 @@ export default function App() {
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Leads Template');
     XLSX.writeFile(workbook, 'Nexus_CRM_Leads_Template.xlsx');
     setSuccess('Excel template downloaded. Fill it and upload below!');
+  }
+
+  // Generate & Download Branded Quotation PDF
+  function generateQuotationPDF(quote: {
+    quoteNo: string;
+    clientName: string;
+    companyName?: string;
+    phone?: string;
+    email?: string;
+    serviceInterest?: string;
+    baseAmount: number | string;
+    status?: string;
+    date?: string;
+  }) {
+    try {
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      });
+
+      const base = Number(quote.baseAmount) || 50000;
+      const cgst = Math.round(base * 0.09);
+      const sgst = Math.round(base * 0.09);
+      const totalGst = cgst + sgst;
+      const grandTotal = base + totalGst;
+      const quoteDate = quote.date || new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      const validUntil = new Date(Date.now() + 30 * 86400000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+
+      // 1. Header Banner (Dark Slate Blue)
+      doc.setFillColor(15, 23, 42); // slate-900
+      doc.rect(0, 0, 210, 36, 'F');
+
+      // Brand Title & Tagline
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(18);
+      doc.text('NEXUS CREATIVE SOLUTIONS', 14, 15);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(148, 163, 184); // slate-400
+      doc.text('Web Development  |  Network Infrastructure  |  Billing SaaS Solutions', 14, 22);
+      doc.text('GSTIN: 33AAAAA0000A1Z5  |  PAN: AAAAA0000A  |  billing@nexuscreative.site', 14, 28);
+
+      // Header Right: QUOTATION & Ref
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(56, 189, 248); // sky-400
+      doc.text('QUOTATION / ESTIMATE', 196, 15, { align: 'right' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(255, 255, 255);
+      doc.text(`Ref: ${quote.quoteNo}`, 196, 22, { align: 'right' });
+      doc.text(`Date: ${quoteDate}`, 196, 28, { align: 'right' });
+
+      // 2. Client & Quotation Meta Box
+      // Left Box: Bill To
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(14, 44, 88, 36, 2, 2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(15, 23, 42);
+      doc.text('CLIENT / PROPOSAL FOR:', 18, 51);
+
+      doc.setFontSize(11);
+      doc.setTextColor(2, 132, 199); // sky-600
+      doc.text(quote.clientName || 'Valued Client', 18, 58);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      if (quote.companyName) {
+        doc.text(`Company: ${quote.companyName}`, 18, 64);
+      }
+      if (quote.phone) {
+        doc.text(`Phone: ${quote.phone}`, 18, 70);
+      }
+      if (quote.email) {
+        doc.text(`Email: ${quote.email}`, 18, 75);
+      }
+
+      // Right Box: Quotation Summary
+      doc.roundedRect(108, 44, 88, 36, 2, 2, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(15, 23, 42);
+      doc.text('QUOTATION DETAILS:', 112, 51);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text('Quote Number:', 112, 58);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(quote.quoteNo, 145, 58);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(71, 85, 105);
+      doc.text('Validity:', 112, 64);
+      doc.text(`${validUntil} (30 Days)`, 145, 64);
+
+      doc.text('Prepared By:', 112, 70);
+      doc.text('Haridass R (Solutions Lead)', 145, 70);
+
+      doc.text('Status:', 112, 75);
+      doc.setTextColor(16, 185, 129); // emerald-500
+      doc.setFont('helvetica', 'bold');
+      doc.text(quote.status || 'OFFICIALLY ISSUED', 145, 75);
+
+      // 3. Table Header
+      const startY = 88;
+      doc.setFillColor(30, 41, 59); // slate-800
+      doc.rect(14, startY, 182, 8, 'F');
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.text('#', 18, startY + 5.5);
+      doc.text('ITEM & SCOPE DESCRIPTION', 30, startY + 5.5);
+      doc.text('QTY', 125, startY + 5.5, { align: 'center' });
+      doc.text('UNIT PRICE', 155, startY + 5.5, { align: 'right' });
+      doc.text('AMOUNT (INR)', 192, startY + 5.5, { align: 'right' });
+
+      // 4. Line Items
+      const items = [
+        {
+          idx: '1',
+          title: quote.serviceInterest || 'Custom Web & Software Development',
+          desc: 'Architecture, responsive UI/UX, database integration, security hardening & cloud deployment.',
+          qty: '1 Unit',
+          price: `Rs. ${base.toLocaleString('en-IN')}`,
+          amount: `Rs. ${base.toLocaleString('en-IN')}`,
+        },
+        {
+          idx: '2',
+          title: 'Infrastructure, Security & Deployment Setup',
+          desc: 'SSL certificate provisioning, automated cloud backup pipeline, and DNS firewall configuration.',
+          qty: '1 Set',
+          price: 'Included',
+          amount: 'Rs. 0',
+        },
+        {
+          idx: '3',
+          title: 'Warranty & Maintenance Support',
+          desc: '90 days comprehensive post-launch technical support and performance monitoring.',
+          qty: '3 Months',
+          price: 'Included',
+          amount: 'Rs. 0',
+        },
+      ];
+
+      let currentY = startY + 8;
+      items.forEach((item, i) => {
+        const isEven = i % 2 === 0;
+        doc.setFillColor(isEven ? 255 : 248, isEven ? 255 : 250, isEven ? 255 : 252);
+        doc.rect(14, currentY, 182, 16, 'F');
+        doc.setDrawColor(226, 232, 240);
+        doc.line(14, currentY + 16, 196, currentY + 16);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(71, 85, 105);
+        doc.text(item.idx, 18, currentY + 6);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+        doc.text(item.title, 30, currentY + 6);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(item.desc, 30, currentY + 11);
+
+        doc.setFontSize(8.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text(item.qty, 125, currentY + 8, { align: 'center' });
+        doc.text(item.price, 155, currentY + 8, { align: 'right' });
+        doc.setFont('helvetica', 'bold');
+        doc.text(item.amount, 192, currentY + 8, { align: 'right' });
+
+        currentY += 16;
+      });
+
+      // 5. Financial Summary / Total Breakdown Box
+      currentY += 6;
+      const summaryX = 120;
+      const summaryWidth = 76;
+
+      doc.setFillColor(248, 250, 252);
+      doc.rect(summaryX, currentY, summaryWidth, 34, 'F');
+      doc.setDrawColor(226, 232, 240);
+      doc.rect(summaryX, currentY, summaryWidth, 34, 'S');
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text('Subtotal (Base Value):', summaryX + 4, currentY + 6);
+      doc.text(`Rs. ${base.toLocaleString('en-IN')}`, summaryX + summaryWidth - 4, currentY + 6, { align: 'right' });
+
+      doc.text('CGST (9.0%):', summaryX + 4, currentY + 12);
+      doc.text(`Rs. ${cgst.toLocaleString('en-IN')}`, summaryX + summaryWidth - 4, currentY + 12, { align: 'right' });
+
+      doc.text('SGST (9.0%):', summaryX + 4, currentY + 18);
+      doc.text(`Rs. ${sgst.toLocaleString('en-IN')}`, summaryX + summaryWidth - 4, currentY + 18, { align: 'right' });
+
+      doc.setFillColor(2, 132, 199);
+      doc.rect(summaryX, currentY + 22, summaryWidth, 12, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.text('TOTAL AMOUNT:', summaryX + 4, currentY + 29.5);
+      doc.text(`Rs. ${grandTotal.toLocaleString('en-IN')}`, summaryX + summaryWidth - 4, currentY + 29.5, { align: 'right' });
+
+      // 6. Bank & Payment Details (Left Side)
+      doc.setFillColor(248, 250, 252);
+      doc.rect(14, currentY, 98, 34, 'F');
+      doc.rect(14, currentY, 98, 34, 'S');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text('BANK TRANSFER & PAYMENT DETAILS:', 18, currentY + 6);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(71, 85, 105);
+      doc.text('Account Name: Nexus Creative Solutions Pvt Ltd', 18, currentY + 12);
+      doc.text('Bank Name: HDFC Bank Ltd', 18, currentY + 17);
+      doc.text('Account No: 50200084920194', 18, currentY + 22);
+      doc.text('IFSC Code: HDFC0001234 | Branch: Anna Nagar, Chennai', 18, currentY + 27);
+      doc.text('UPI ID: nexuscreative@hdfcbank', 18, currentY + 32);
+
+      // 7. Terms & Conditions
+      currentY += 40;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text('TERMS & CONDITIONS:', 14, currentY);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text('1. 50% advance payment required upon project kickoff; 50% upon milestone completion & staging approval.', 14, currentY + 5);
+      doc.text('2. All quotes are strictly valid for 30 calendar days from the issue date.', 14, currentY + 9);
+      doc.text('3. Goods & Services Tax (GST 18%) is applied as per statutory Government of India regulations.', 14, currentY + 13);
+      doc.text('4. Source code, hosting credentials, and IP rights transfer directly upon final balance clearance.', 14, currentY + 17);
+
+      // 8. Signatory Box (Right side bottom)
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(71, 85, 105);
+      doc.text('For NEXUS CREATIVE SOLUTIONS', 145, currentY + 5);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(2, 132, 199);
+      doc.text('[ HARIDASS R ]', 145, currentY + 18);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Managing Director / Authorized Signatory', 145, currentY + 22);
+      doc.text('(Digitally Verified Document)', 145, currentY + 26);
+
+      // 9. Footer Line
+      doc.setDrawColor(203, 213, 225);
+      doc.line(14, 282, 196, 282);
+      doc.setFontSize(7.5);
+      doc.setTextColor(148, 163, 184);
+      doc.text('Nexus Creative Solutions | info@nexuscreative.site | Chennai, Tamil Nadu, India', 105, 287, { align: 'center' });
+
+      // Save the document!
+      const fileName = `Nexus_Quotation_${quote.quoteNo || 'QT'}.pdf`;
+      doc.save(fileName);
+      setSuccess(`Quotation ${quote.quoteNo} downloaded successfully as PDF!`);
+      return true;
+    } catch (err: any) {
+      console.error('PDF error:', err);
+      setError(`Failed to generate PDF: ${err.message || 'Unknown error'}`);
+      return false;
+    }
   }
 
   // Smart mapper for any Excel/CSV header variations across sheets
@@ -1904,7 +2203,7 @@ export default function App() {
               <div className="stats" style={{ marginBottom: '20px' }}>
                 <div className="stat">
                   <span>TOTAL PIPELINE VALUE</span>
-                  <b>₹{leads.reduce((s, l) => s + (l.estimatedValue || 0), 0).toLocaleString('en-IN')}</b>
+                  <b>₹{leads.reduce((s, l) => s + (Number(l.estimatedValue) || 0), 0).toLocaleString('en-IN')}</b>
                   <small className="trend up" style={{ color: '#16a34a' }}>↑ 18.4% this month</small>
                 </div>
                 <div className="stat">
@@ -1922,7 +2221,7 @@ export default function App() {
                     ₹
                     {leads.length > 0
                       ? Math.round(
-                          leads.reduce((s, l) => s + (l.estimatedValue || 0), 0) / leads.length
+                          leads.reduce((s, l) => s + (Number(l.estimatedValue) || 0), 0) / leads.length
                         ).toLocaleString('en-IN')
                       : '0'}
                   </b>
@@ -1999,7 +2298,23 @@ export default function App() {
                     <h2>Client Quotations & Estimates</h2>
                     <p>Generate GST-compliant proposals for Web Dev, Network Infra, and Billing SaaS</p>
                   </div>
-                  <button className="primary" onClick={() => setSuccess('New quotation draft initialized')}>
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      const nextNum = leads.length + 1;
+                      setQuoteForm({
+                        quoteNo: `QT-2026-${String(nextNum).padStart(2, '0')}`,
+                        leadId: leads[0]?.id || '',
+                        clientName: leads[0]?.name || '',
+                        companyName: leads[0]?.company || '',
+                        phone: leads[0]?.phone || '',
+                        email: leads[0]?.email || '',
+                        serviceInterest: leads[0]?.serviceInterest || 'Custom Web & Software Development',
+                        baseAmount: Number(leads[0]?.estimatedValue) || 75000,
+                      });
+                      setShowQuoteModal(true);
+                    }}
+                  >
                     <Plus size={16} /> Create Quotation
                   </button>
                 </div>
@@ -2017,33 +2332,68 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {leads.slice(0, 6).map((lead, idx) => {
-                        const base = lead.estimatedValue || 75000;
-                        const gst = Math.round(base * 0.18);
-                        const total = base + gst;
-                        return (
-                          <tr key={lead.id || idx}>
-                            <td><b>QT-2026-0{idx + 1}</b></td>
-                            <td>
-                              <b>{lead.name}</b>
-                              <small>{lead.company || 'Enterprise Client'}</small>
-                            </td>
-                            <td>{lead.serviceInterest || 'Web & Software Solutions'}</td>
-                            <td>₹{gst.toLocaleString('en-IN')}</td>
-                            <td><b>₹{total.toLocaleString('en-IN')}</b></td>
-                            <td>
-                              <span className={`status ${idx % 2 === 0 ? 'proposal' : 'won'}`}>
-                                {idx % 2 === 0 ? 'SENT' : 'ACCEPTED'}
-                              </span>
-                            </td>
-                            <td>
-                              <button className="outline" style={{ padding: '6px 10px', fontSize: '11px' }} onClick={() => setSuccess(`Quotation QT-2026-0${idx + 1} PDF generated!`)}>
-                                <FileText size={13} /> View PDF
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                      {leads.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} style={{ textAlign: 'center', padding: '36px', color: '#64748b' }}>
+                            No leads available. Click <b>+ Create Quotation</b> above to create a custom quotation.
+                          </td>
+                        </tr>
+                      ) : (
+                        leads.map((lead, idx) => {
+                          const base = Number(lead.estimatedValue) || 50000;
+                          const gst = Math.round(base * 0.18);
+                          const total = base + gst;
+                          const quoteNo = `QT-2026-${String(idx + 1).padStart(2, '0')}`;
+                          const quoteData = {
+                            quoteNo,
+                            leadId: lead.id,
+                            clientName: lead.name,
+                            companyName: lead.company,
+                            phone: lead.phone,
+                            email: lead.email,
+                            serviceInterest: lead.serviceInterest || 'Web & Software Solutions',
+                            baseAmount: base,
+                            status: idx % 2 === 0 ? 'SENT' : 'ACCEPTED',
+                          };
+                          return (
+                            <tr key={lead.id || idx}>
+                              <td><b>{quoteNo}</b></td>
+                              <td>
+                                <b>{lead.name}</b>
+                                <small>{lead.company || 'Enterprise Client'}</small>
+                              </td>
+                              <td>{lead.serviceInterest || 'Web & Software Solutions'}</td>
+                              <td>₹{gst.toLocaleString('en-IN')}</td>
+                              <td><b>₹{total.toLocaleString('en-IN')}</b></td>
+                              <td>
+                                <span className={`status ${idx % 2 === 0 ? 'proposal' : 'won'}`}>
+                                  {idx % 2 === 0 ? 'SENT' : 'ACCEPTED'}
+                                </span>
+                              </td>
+                              <td>
+                                <div style={{ display: 'flex', gap: '6px' }}>
+                                  <button
+                                    className="outline"
+                                    style={{ padding: '6px 10px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                    onClick={() => setQuotePreview(quoteData)}
+                                    title="Preview Quotation"
+                                  >
+                                    <FileText size={13} /> View
+                                  </button>
+                                  <button
+                                    className="primary"
+                                    style={{ padding: '6px 10px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                    onClick={() => generateQuotationPDF(quoteData)}
+                                    title="Download PDF directly"
+                                  >
+                                    <Download size={13} /> PDF
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -2893,6 +3243,491 @@ export default function App() {
               <button className="primary">Schedule Task</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* MODAL: CREATE QUOTATION */}
+      {showQuoteModal && (
+        <div className="modal-backdrop">
+          <form
+            className="modal"
+            onSubmit={(e) => {
+              e.preventDefault();
+              generateQuotationPDF(quoteForm);
+              setShowQuoteModal(false);
+            }}
+          >
+            <div className="modal-head">
+              <div>
+                <h2>Create Commercial Quotation</h2>
+                <p>Generate a customized GST invoice estimate proposal</p>
+              </div>
+              <button
+                type="button"
+                className="close"
+                onClick={() => setShowQuoteModal(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="form-grid">
+              <label>
+                Quotation Number *
+                <input
+                  required
+                  value={quoteForm.quoteNo}
+                  onChange={(e) =>
+                    setQuoteForm({ ...quoteForm, quoteNo: e.target.value })
+                  }
+                />
+              </label>
+
+              <label>
+                Select Existing Lead (Optional Auto-Fill)
+                <select
+                  value={quoteForm.leadId}
+                  onChange={(e) => {
+                    const l = leads.find((x) => x.id === e.target.value);
+                    if (l) {
+                      setQuoteForm({
+                        ...quoteForm,
+                        leadId: l.id,
+                        clientName: l.name,
+                        companyName: l.company || '',
+                        phone: l.phone || '',
+                        email: l.email || '',
+                        serviceInterest:
+                          l.serviceInterest || 'Custom Web & Software Development',
+                        baseAmount: Number(l.estimatedValue) || 75000,
+                      });
+                    } else {
+                      setQuoteForm({ ...quoteForm, leadId: '' });
+                    }
+                  }}
+                >
+                  <option value="">-- Custom Client --</option>
+                  {leads.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} {l.company ? `(${l.company})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Client Name *
+                <input
+                  required
+                  value={quoteForm.clientName}
+                  onChange={(e) =>
+                    setQuoteForm({ ...quoteForm, clientName: e.target.value })
+                  }
+                  placeholder="e.g. Karthik Swaminathan"
+                />
+              </label>
+
+              <label>
+                Company / Organization
+                <input
+                  value={quoteForm.companyName}
+                  onChange={(e) =>
+                    setQuoteForm({ ...quoteForm, companyName: e.target.value })
+                  }
+                  placeholder="e.g. Apex Digital Systems"
+                />
+              </label>
+
+              <label>
+                Phone Number
+                <input
+                  value={quoteForm.phone}
+                  onChange={(e) =>
+                    setQuoteForm({ ...quoteForm, phone: e.target.value })
+                  }
+                  placeholder="+91 98765 43210"
+                />
+              </label>
+
+              <label>
+                Email Address
+                <input
+                  type="email"
+                  value={quoteForm.email}
+                  onChange={(e) =>
+                    setQuoteForm({ ...quoteForm, email: e.target.value })
+                  }
+                  placeholder="client@company.com"
+                />
+              </label>
+
+              <label style={{ gridColumn: 'span 2' }}>
+                Service / Scope Description *
+                <input
+                  required
+                  value={quoteForm.serviceInterest}
+                  onChange={(e) =>
+                    setQuoteForm({
+                      ...quoteForm,
+                      serviceInterest: e.target.value,
+                    })
+                  }
+                  placeholder="e.g. Custom Web & Software Development / POS Billing SaaS"
+                />
+              </label>
+
+              <label>
+                Base Amount (INR, Excl. GST) *
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  value={quoteForm.baseAmount}
+                  onChange={(e) =>
+                    setQuoteForm({
+                      ...quoteForm,
+                      baseAmount: Number(e.target.value) || 0,
+                    })
+                  }
+                  placeholder="75000"
+                />
+              </label>
+
+              <div
+                style={{
+                  padding: '10px 14px',
+                  background: '#f8fafc',
+                  borderRadius: '8px',
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                }}
+              >
+                <div style={{ fontSize: '11px', color: '#64748b' }}>
+                  Estimated Total with 18% GST:
+                </div>
+                <div
+                  style={{
+                    fontSize: '16px',
+                    fontWeight: '800',
+                    color: '#0284c7',
+                  }}
+                >
+                  ₹
+                  {Math.round(
+                    Number(quoteForm.baseAmount) * 1.18
+                  ).toLocaleString('en-IN')}
+                </div>
+                <div style={{ fontSize: '10px', color: '#94a3b8' }}>
+                  Base: ₹
+                  {Number(quoteForm.baseAmount).toLocaleString('en-IN')} + GST:
+                  ₹
+                  {Math.round(
+                    Number(quoteForm.baseAmount) * 0.18
+                  ).toLocaleString('en-IN')}
+                </div>
+              </div>
+            </div>
+
+            <div className="modal-actions" style={{ marginTop: '16px' }}>
+              <button
+                type="button"
+                className="outline"
+                onClick={() => setShowQuoteModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="outline"
+                onClick={() => {
+                  setQuotePreview(quoteForm);
+                  setShowQuoteModal(false);
+                }}
+              >
+                <FileText size={15} /> Preview
+              </button>
+              <button type="submit" className="primary">
+                <Download size={15} /> Generate & Download PDF
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: QUOTATION PREVIEW */}
+      {quotePreview && (
+        <div className="modal-backdrop">
+          <div
+            className="modal"
+            style={{
+              width: 'min(820px, 96vw)',
+              maxHeight: '92vh',
+              overflow: 'auto',
+            }}
+          >
+            <div className="modal-head">
+              <div>
+                <h2>Quotation Preview ({quotePreview.quoteNo})</h2>
+                <p>
+                  GST-compliant commercial proposal generated for{' '}
+                  {quotePreview.clientName}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="close"
+                onClick={() => setQuotePreview(null)}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="quote-sheet">
+              <div className="quote-header-band">
+                <div>
+                  <h3>NEXUS CREATIVE SOLUTIONS</h3>
+                  <p>
+                    Enterprise Web Development • Network Infrastructure •
+                    Billing SaaS
+                  </p>
+                  <p style={{ marginTop: '4px' }}>
+                    GSTIN: 33AAAAA0000A1Z5 | Chennai, Tamil Nadu
+                  </p>
+                </div>
+                <div className="quote-badge">
+                  <b>{quotePreview.quoteNo}</b>
+                  <span>OFFICIAL ESTIMATE</span>
+                </div>
+              </div>
+
+              <div className="quote-meta-row">
+                <div className="quote-box">
+                  <h4>Proposal Prepared For</h4>
+                  <p>
+                    Client: <b>{quotePreview.clientName}</b>
+                  </p>
+                  {quotePreview.companyName && (
+                    <p>
+                      Company: <b>{quotePreview.companyName}</b>
+                    </p>
+                  )}
+                  {quotePreview.phone && (
+                    <p>
+                      Phone: <b>{quotePreview.phone}</b>
+                    </p>
+                  )}
+                  {quotePreview.email && (
+                    <p>
+                      Email: <b>{quotePreview.email}</b>
+                    </p>
+                  )}
+                </div>
+                <div className="quote-box">
+                  <h4>Quotation Summary</h4>
+                  <p>
+                    Date:{' '}
+                    <b>
+                      {new Date().toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </b>
+                  </p>
+                  <p>
+                    Validity: <b>30 Days</b>
+                  </p>
+                  <p>
+                    Status:{' '}
+                    <b style={{ color: '#16a34a' }}>
+                      {quotePreview.status || 'SENT'}
+                    </b>
+                  </p>
+                  <p>
+                    Prepared By: <b>Haridass R (Solutions Lead)</b>
+                  </p>
+                </div>
+              </div>
+
+              <div className="quote-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>ITEM & SCOPE DESCRIPTION</th>
+                      <th>QTY</th>
+                      <th>UNIT RATE</th>
+                      <th>AMOUNT</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>1</td>
+                      <td>
+                        <b>
+                          {quotePreview.serviceInterest ||
+                            'Custom Web & Software Development'}
+                        </b>
+                        <small>
+                          Full architecture, responsive UI, database
+                          integration & cloud deployment
+                        </small>
+                      </td>
+                      <td>1 Unit</td>
+                      <td>
+                        ₹
+                        {Number(quotePreview.baseAmount).toLocaleString(
+                          'en-IN'
+                        )}
+                      </td>
+                      <td>
+                        <b>
+                          ₹
+                          {Number(quotePreview.baseAmount).toLocaleString(
+                            'en-IN'
+                          )}
+                        </b>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>2</td>
+                      <td>
+                        <b>Cloud Hosting & SSL Security Hardening</b>
+                        <small>
+                          Automated database backups & SSL certificate
+                          provisioning
+                        </small>
+                      </td>
+                      <td>1 Set</td>
+                      <td>Included</td>
+                      <td>
+                        <b>₹0</b>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>3</td>
+                      <td>
+                        <b>90 Days Technical Maintenance & Warranty</b>
+                        <small>
+                          Complimentary technical support and bug fixes
+                        </small>
+                      </td>
+                      <td>3 Months</td>
+                      <td>Included</td>
+                      <td>
+                        <b>₹0</b>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="quote-summary-box">
+                <div className="quote-calc">
+                  <div className="quote-calc-row">
+                    <span>Subtotal (Base Value):</span>
+                    <b>
+                      ₹
+                      {Number(quotePreview.baseAmount).toLocaleString('en-IN')}
+                    </b>
+                  </div>
+                  <div className="quote-calc-row">
+                    <span>CGST (9.0%):</span>
+                    <b>
+                      ₹
+                      {Math.round(
+                        Number(quotePreview.baseAmount) * 0.09
+                      ).toLocaleString('en-IN')}
+                    </b>
+                  </div>
+                  <div className="quote-calc-row">
+                    <span>SGST (9.0%):</span>
+                    <b>
+                      ₹
+                      {Math.round(
+                        Number(quotePreview.baseAmount) * 0.09
+                      ).toLocaleString('en-IN')}
+                    </b>
+                  </div>
+                  <div className="quote-calc-row">
+                    <span>Total GST (18.0%):</span>
+                    <b>
+                      ₹
+                      {Math.round(
+                        Number(quotePreview.baseAmount) * 0.18
+                      ).toLocaleString('en-IN')}
+                    </b>
+                  </div>
+                  <div className="quote-calc-row total">
+                    <span>Grand Total:</span>
+                    <span>
+                      ₹
+                      {Math.round(
+                        Number(quotePreview.baseAmount) * 1.18
+                      ).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="quote-bank-box">
+                <h4>Bank & Payment Transfer Info</h4>
+                <p>
+                  <b>Bank Name:</b> HDFC Bank Ltd | <b>Branch:</b> Anna Nagar,
+                  Chennai
+                </p>
+                <p>
+                  <b>Account Name:</b> Nexus Creative Solutions Pvt Ltd |{' '}
+                  <b>Account No:</b> 50200084920194
+                </p>
+                <p>
+                  <b>IFSC Code:</b> HDFC0001234 | <b>UPI ID:</b>{' '}
+                  nexuscreative@hdfcbank
+                </p>
+              </div>
+
+              <div className="quote-sign">
+                <div className="quote-sign-left">
+                  <p>18% GST Applicable as per Indian Law.</p>
+                  <p>
+                    This is a computer-generated proposal from Nexus Creative
+                    CRM.
+                  </p>
+                </div>
+                <div className="quote-sign-right">
+                  <small>For NEXUS CREATIVE SOLUTIONS</small>
+                  <b>[ Haridass R ]</b>
+                  <small>Managing Director / Authorized Signatory</small>
+                </div>
+              </div>
+            </div>
+
+            <div className="modal-actions" style={{ marginTop: '16px' }}>
+              <button
+                type="button"
+                className="outline"
+                onClick={() => setQuotePreview(null)}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className="outline"
+                onClick={() => window.print()}
+              >
+                <Printer size={15} /> Print
+              </button>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => generateQuotationPDF(quotePreview)}
+              >
+                <Download size={15} /> Download PDF
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
