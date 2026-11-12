@@ -371,6 +371,21 @@ const handleImport = async (req: Request, res: Response) => {
       }
     }
 
+    const invalidHeaderNames = [
+      'metric',
+      'district',
+      'summary',
+      'total',
+      's.no',
+      'sno',
+      'lead id',
+      'prospect records',
+      'phone unavailable in source',
+    ];
+    if (invalidHeaderNames.includes(name.toLowerCase()) && !phone && !email && !company) {
+      continue;
+    }
+
     const city = String(raw.city || raw.City || raw['Location'] || raw['Place'] || '').trim();
     const website = String(raw.website || raw.Website || raw['Web'] || '').trim();
     const serviceInterest = String(raw.serviceInterest || raw['Service Interest'] || raw.Service || raw['Requirement'] || '').trim();
@@ -583,7 +598,7 @@ router.post('/auto-discover', async (req, res) => {
 // -----------------------------------------------------------------------------
 router.get('/', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
-  const limit = Math.min(1000, Math.max(1, Number(req.query.limit) || 50));
+  const limit = Math.min(5000, Math.max(1, Number(req.query.limit) || 250));
   const q = String(req.query.q || '').trim();
   const status = String(req.query.status || '');
   const division = String(req.query.division || '');

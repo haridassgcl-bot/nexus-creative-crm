@@ -142,6 +142,10 @@ export default function App() {
   const [sourceFilter, setSourceFilter] = useState('');
 
   const [leads, setLeads] = useState<Lead[]>([]);
+  const [totalLeads, setTotalLeads] = useState<number>(0);
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(250);
+  const [totalPages, setTotalPages] = useState<number>(1);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
 
@@ -225,8 +229,8 @@ export default function App() {
     }
   }, [error, success]);
 
-  // Load leads
-  async function loadLeads() {
+  // Load leads with dynamic limit, page & total count
+  async function loadLeads(targetPage = page, targetLimit = pageSize) {
     if (!token) return;
     try {
       const params = new URLSearchParams();
@@ -236,7 +240,8 @@ export default function App() {
       if (categoryFilter) params.set('serviceCategory', categoryFilter);
       if (priorityFilter) params.set('priority', priorityFilter);
       if (sourceFilter) params.set('source', sourceFilter);
-      params.set('limit', '250');
+      params.set('limit', String(targetLimit));
+      params.set('page', String(targetPage));
 
       const r = await fetch(`${API}/crm/leads?${params.toString()}`, {
         headers: authHeaders,
@@ -247,6 +252,9 @@ export default function App() {
       }
       const d = await r.json();
       setLeads(d.items || []);
+      const total = Number(d.total) || (d.items ? d.items.length : 0);
+      setTotalLeads(total);
+      setTotalPages(d.totalPages || Math.ceil(total / targetLimit) || 1);
     } catch {
       setError('Cannot connect to CRM API. Check backend connection.');
     }
@@ -284,11 +292,16 @@ export default function App() {
 
   useEffect(() => {
     if (token) {
-      loadLeads();
+      loadLeads(page, pageSize);
       loadCustomers();
       loadTasks();
     }
-  }, [token, q, statusFilter, divisionFilter, categoryFilter, priorityFilter, sourceFilter]);
+  }, [token, q, statusFilter, divisionFilter, categoryFilter, priorityFilter, sourceFilter, page, pageSize]);
+
+  // Reset to page 1 whenever search query or filters change
+  useEffect(() => {
+    setPage(1);
+  }, [q, statusFilter, divisionFilter, categoryFilter, priorityFilter, sourceFilter]);
 
   function logout() {
     try {
@@ -871,6 +884,25 @@ export default function App() {
       }
     }
 
+    const invalidHeaderNames = [
+      'metric',
+      'district',
+      'summary',
+      'total',
+      's.no',
+      'sno',
+      'lead id',
+      'prospect records',
+      'phone unavailable in source',
+    ];
+    if (invalidHeaderNames.includes(name.toLowerCase().trim()) && !phone && !email && !company) {
+      return null;
+    }
+
+    if (!name && !company && !phone && !email) {
+      return null;
+    }
+
     let city = getVal('city', 'location', 'place', 'town', 'district', 'state', 'address');
     if (!city && sheetName) {
       const lowerSheet = sheetName.toLowerCase();
@@ -961,13 +993,19 @@ export default function App() {
           if (!ws) continue;
           const rawSheetJson: any[] = XLSX.utils.sheet_to_json(ws, { defval: '' });
           if (rawSheetJson && rawSheetJson.length > 0) {
-            const mappedRows = rawSheetJson.map((row) => mapRawRowToLead(row, sName));
-            analyzedSheets.push({
-              name: sName,
-              count: mappedRows.length,
-              rows: mappedRows,
-            });
-            allCombinedRows = allCombinedRows.concat(mappedRows);
+            const isSummarySheet = sName.toLowerCase().includes('summary') || sName.toLowerCase().includes('overview');
+            const mappedRows = rawSheetJson
+              .map((row) => mapRawRowToLead(row, sName))
+              .filter(Boolean);
+
+            if (mappedRows.length > 0 && (!isSummarySheet || workbook.SheetNames.length === 1)) {
+              analyzedSheets.push({
+                name: sName,
+                count: mappedRows.length,
+                rows: mappedRows,
+              });
+              allCombinedRows = allCombinedRows.concat(mappedRows);
+            }
           }
         }
 
@@ -1043,7 +1081,8 @@ export default function App() {
       setBulkSheets([]);
       setSelectedSheet('ALL');
       setBulkFileName('');
-      loadLeads();
+      loadLeads(1, pageSize);
+      setPage(1);
     } catch (err: any) {
       setError(err.message || 'Error uploading leads');
     } finally {
@@ -1259,7 +1298,9 @@ export default function App() {
               <Icon size={18} />
               {name}
               {name === 'Leads' && (
-                <span className="nav-count">{leads.length}</span>
+                <span className="nav-count">
+                  {totalLeads > 0 ? totalLeads.toLocaleString('en-IN') : leads.length}
+                </span>
               )}
               {name === 'Customers' && (
                 <span className="nav-count">{customers.length}</span>
@@ -1376,8 +1417,8 @@ export default function App() {
             <div className="stats">
               <div className="stat">
                 <span>Total Leads</span>
-                <b>{leads.length}</b>
-                <small>Prospects in CRM</small>
+                <b>{(totalLeads || leads.length).toLocaleString('en-IN')}</b>
+                <small>Prospects in CRM ({leads.length} loaded)</small>
               </div>
               <div className="stat">
                 <span>🔥 High Priority</span>
@@ -1804,6 +1845,107 @@ export default function App() {
                     )}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Pagination Bar */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginTop: '16px',
+                  padding: '12px 6px 4px',
+                  borderTop: '1px solid #edf0f5',
+                  flexWrap: 'wrap',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ fontSize: '12px', color: '#64748b' }}>
+                  Showing{' '}
+                  <b>{totalLeads > 0 ? (page - 1) * pageSize + 1 : 0}</b> to{' '}
+                  <b>{Math.min(page * pageSize, totalLeads)}</b> of{' '}
+                  <b style={{ color: '#0284c7' }}>
+                    {totalLeads.toLocaleString('en-IN')}
+                  </b>{' '}
+                  total leads
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '14px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '12px',
+                      color: '#64748b',
+                    }}
+                  >
+                    <span>Rows per page:</span>
+                    <select
+                      className="select-sm"
+                      style={{ padding: '4px 8px', fontSize: '12px' }}
+                      value={pageSize}
+                      onChange={(e) => {
+                        const newSize = Number(e.target.value);
+                        setPageSize(newSize);
+                        setPage(1);
+                      }}
+                    >
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                      <option value={250}>250</option>
+                      <option value={500}>500</option>
+                      <option value={1000}>1000</option>
+                    </select>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="outline"
+                      style={{ padding: '6px 14px', fontSize: '11px' }}
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      ← Previous
+                    </button>
+                    <span
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: '#334155',
+                        minWidth: '85px',
+                        textAlign: 'center',
+                      }}
+                    >
+                      Page {page} of {Math.max(1, totalPages)}
+                    </span>
+                    <button
+                      type="button"
+                      className="outline"
+                      style={{ padding: '6px 14px', fontSize: '11px' }}
+                      disabled={page >= totalPages}
+                      onClick={() =>
+                        setPage((p) => Math.min(totalPages, p + 1))
+                      }
+                    >
+                      Next →
+                    </button>
+                  </div>
+                </div>
               </div>
             </section>
           )}
