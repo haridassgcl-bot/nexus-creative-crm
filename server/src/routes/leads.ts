@@ -69,26 +69,31 @@ export function calculateLeadScore(lead: {
   company?: string;
   status?: string;
   website?: string;
-}) {
-  let score = 20; // Base score for any captured lead
+}): { score: number; priority: 'HIGH' | 'MEDIUM' | 'LOW' } {
+  let score = 15; // Base score for any captured prospect
 
   const cleanPhone = lead.phone ? lead.phone.replace(/[^0-9]/g, '') : '';
-  if (cleanPhone.length >= 10) score += 25;
+  if (cleanPhone.length >= 10) score += 20;
 
-  if (lead.email && lead.email.includes('@')) score += 20;
-  if (lead.company && lead.company.trim().length >= 2) score += 15;
+  if (lead.email && lead.email.includes('@')) score += 15;
+  if (lead.company && lead.company.trim().length >= 2) score += 10;
   if (lead.website && lead.website.trim().length >= 4) score += 10;
 
   const val = Number(lead.estimatedValue) || 0;
-  if (val >= 100000) score += 25;
-  else if (val >= 50000) score += 15;
+  if (val >= 100000) score += 30;
+  else if (val >= 50000) score += 20;
   else if (val >= 20000) score += 10;
 
   if (lead.status === 'QUALIFIED' || lead.status === 'PROPOSAL') score += 15;
   else if (lead.status === 'CONTACTED') score += 5;
+  else if (lead.status === 'LOST') score -= 20;
 
   score = Math.min(100, Math.max(10, score));
-  const priority = score >= 70 ? 'HIGH' : score >= 45 ? 'MEDIUM' : 'LOW';
+  // Score thresholds:
+  // >= 70: HIGH
+  // 45 - 69: MEDIUM
+  // < 45: LOW (Supports leads with phone number but basic inquiry / low budget / lost status)
+  const priority: 'HIGH' | 'MEDIUM' | 'LOW' = score >= 70 ? 'HIGH' : score >= 45 ? 'MEDIUM' : 'LOW';
 
   return { score, priority };
 }
@@ -117,6 +122,8 @@ const leadSchema = z.object({
     'OTHER',
   ]).optional(),
   status: z.enum(['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST']).optional(),
+  priority: z.enum(['HIGH', 'MEDIUM', 'LOW']).optional(),
+  score: z.number().optional(),
   estimatedValue: z.coerce.number().nonnegative().optional(),
   notes: z.string().optional(),
   nextFollowUp: z.coerce.date().optional(),
@@ -699,8 +706,8 @@ router.post('/', async (req, res) => {
   const d: any = { ...p.data, createdById: req.user!.id };
   if (d.email === '') delete d.email;
 
-  // Auto-calculate score & priority
-  const { score, priority } = calculateLeadScore({
+  // Auto-calculate score & priority if not manually specified
+  const calc = calculateLeadScore({
     phone: d.phone,
     email: d.email,
     company: d.company,
@@ -708,8 +715,8 @@ router.post('/', async (req, res) => {
     estimatedValue: d.estimatedValue,
     status: d.status,
   });
-  d.score = score;
-  d.priority = priority;
+  d.score = d.score || calc.score;
+  d.priority = d.priority || calc.priority;
   d.serviceCategory = normalizeServiceCategory(d.serviceCategory || d.serviceInterest);
 
   const lead = await prisma.lead.create({ data: d });
@@ -729,7 +736,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// PATCH update lead (auto re-calculates score if status/value changes)
+// PATCH update lead (preserves manual priority override or auto re-calculates score)
 // -----------------------------------------------------------------------------
 router.patch('/:id', async (req, res) => {
   const p = leadSchema.partial().safeParse(req.body);
@@ -740,21 +747,28 @@ router.patch('/:id', async (req, res) => {
     if (!existing) return res.status(404).json({ error: 'Lead not found' });
 
     const merged = { ...existing, ...p.data };
-    const { score, priority } = calculateLeadScore({
-      phone: merged.phone || undefined,
-      email: merged.email || undefined,
-      company: merged.company || undefined,
-      website: merged.website || undefined,
-      estimatedValue: Number(merged.estimatedValue) || undefined,
-      status: merged.status,
-    });
+    let finalPriority = p.data.priority;
+    let finalScore = p.data.score;
+
+    if (!finalPriority) {
+      const calc = calculateLeadScore({
+        phone: merged.phone || undefined,
+        email: merged.email || undefined,
+        company: merged.company || undefined,
+        website: merged.website || undefined,
+        estimatedValue: Number(merged.estimatedValue) || undefined,
+        status: merged.status,
+      });
+      finalPriority = calc.priority;
+      if (finalScore === undefined) finalScore = calc.score;
+    }
 
     const lead = await prisma.lead.update({
       where: { id: req.params.id },
       data: {
         ...p.data,
-        score,
-        priority,
+        priority: finalPriority,
+        ...(finalScore !== undefined ? { score: finalScore } : {}),
       },
     });
     res.json(lead);
@@ -764,7 +778,8 @@ router.patch('/:id', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// POST /cleanup - Bulk delete unreachable / low priority / invalid phone leads
+// POST /cleanup - Bulk delete ONLY leads with missing / invalid phone numbers.
+// NEVER removes leads that have a valid phone number, even if Low Priority!
 // -----------------------------------------------------------------------------
 router.post('/cleanup', async (req, res) => {
   try {
@@ -772,14 +787,19 @@ router.post('/cleanup', async (req, res) => {
     const invalidIds = all
       .filter((x) => {
         const cleanDigits = x.phone ? x.phone.replace(/[^0-9]/g, '') : '';
+        // ONLY delete leads without valid phone numbers (< 7 digits).
+        // Leads with phone numbers (High, Medium, or Low Priority) are 100% PRESERVED!
         const isNoPhone = !x.phone || cleanDigits.length < 7;
-        const isLowPriority = x.priority === 'LOW';
-        return isNoPhone || isLowPriority;
+        return isNoPhone;
       })
       .map((x) => x.id);
 
     if (invalidIds.length === 0) {
-      return res.json({ success: true, message: 'All leads in CRM already have valid phone numbers and priorities.', deletedCount: 0 });
+      return res.json({
+        success: true,
+        message: 'All leads in CRM have valid phone numbers. No invalid leads found.',
+        deletedCount: 0,
+      });
     }
 
     const delResult = await prisma.lead.deleteMany({
@@ -788,7 +808,7 @@ router.post('/cleanup', async (req, res) => {
 
     res.json({
       success: true,
-      message: `Cleaned up ${delResult.count} invalid/low-priority leads.`,
+      message: `Cleaned up ${delResult.count} leads with missing/invalid phone numbers. Leads with valid phone numbers (including Low Priority) are completely safe.`,
       deletedCount: delResult.count,
     });
   } catch (err: any) {

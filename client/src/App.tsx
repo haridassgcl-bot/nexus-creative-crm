@@ -192,6 +192,7 @@ export default function App() {
     serviceCategory: 'CUSTOM_SOFTWARE_WEB',
     division: 'DIGITAL_SOLUTIONS',
     source: 'WEBSITE',
+    priority: '',
     estimatedValue: '',
     notes: '',
   });
@@ -348,6 +349,9 @@ export default function App() {
     } else {
       delete payload.estimatedValue;
     }
+    if (!payload.priority) {
+      delete payload.priority;
+    }
 
     const r = await fetch(`${API}/leads`, {
       method: 'POST',
@@ -374,6 +378,7 @@ export default function App() {
       serviceCategory: 'CUSTOM_SOFTWARE_WEB',
       division: 'DIGITAL_SOLUTIONS',
       source: 'WEBSITE',
+      priority: '',
       estimatedValue: '',
       notes: '',
     });
@@ -424,11 +429,11 @@ export default function App() {
     }
   }
 
-  // Clean invalid phone / low priority leads
+  // Clean leads without valid phone numbers (Leads with phone numbers, including Low Priority, are NEVER deleted)
   async function handleCleanJunkLeads() {
     if (
       !window.confirm(
-        'Are you sure you want to remove all leads with no valid phone number or marked as Low Priority?'
+        'Are you sure you want to remove leads with NO valid phone number? (All leads with valid phone numbers, including Low Priority, will be safely kept).'
       )
     ) {
       return;
@@ -440,7 +445,7 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Cleanup failed');
-      setSuccess(`🧹 ${data.message || 'Cleaned up invalid leads successfully!'}`);
+      setSuccess(`🧹 ${data.message || 'Cleaned up leads without valid phone numbers!'}`);
       loadLeads(1, pageSize);
     } catch (err: any) {
       setError(err.message || 'Cleanup error');
@@ -1126,6 +1131,21 @@ export default function App() {
     }
   }
 
+  // Update Lead Priority (Supports Low, Medium, High Priority for any lead with phone)
+  async function updateLeadPriority(id: string, newPriority: string) {
+    const r = await fetch(`${API}/leads/${id}`, {
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({ priority: newPriority }),
+    });
+    if (r.ok) {
+      setLeads((prev) =>
+        prev.map((l) => (l.id === id ? { ...l, priority: newPriority } : l))
+      );
+      setSuccess(`Lead priority updated to ${newPriority}`);
+    }
+  }
+
   // Delete Lead
   async function deleteLead(id: string) {
     if (!confirm('Are you sure you want to delete this lead?')) return;
@@ -1437,7 +1457,7 @@ export default function App() {
           {(section === 'Dashboard' ||
             section === 'Leads' ||
             section === 'Sales Pipeline') && (
-            <div className="stats">
+            <div className="stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
               <div className="stat">
                 <span>Total Leads</span>
                 <b>{(totalLeads || leads.length).toLocaleString('en-IN')}</b>
@@ -1449,6 +1469,13 @@ export default function App() {
                   {leads.filter((x) => x.priority === 'HIGH').length}
                 </b>
                 <small>High scoring deals</small>
+              </div>
+              <div className="stat">
+                <span>🟢 Low Priority</span>
+                <b style={{ color: '#0284c7' }}>
+                  {leads.filter((x) => x.priority === 'LOW').length}
+                </b>
+                <small>Phone available cases</small>
               </div>
               <div className="stat">
                 <span>Conversion Rate</span>
@@ -1641,10 +1668,10 @@ export default function App() {
                   <button
                     className="outline"
                     onClick={handleCleanJunkLeads}
-                    title="Remove leads with no valid phone or marked as low priority"
+                    title="Remove leads with missing or invalid phone numbers. Leads with phone numbers (including Low Priority) are safely kept."
                     style={{ color: '#dc2626', borderColor: '#fecaca' }}
                   >
-                    <Trash2 size={14} /> Clean Low Priority
+                    <Trash2 size={14} /> Clean Missing Phone
                   </button>
                   <button
                     className="primary"
@@ -1743,13 +1770,16 @@ export default function App() {
                       return (
                         <tr key={l.id}>
                           <td>
-                            <span
-                              className={`badge ${
-                                (l.priority || 'MEDIUM').toLowerCase()
-                              }`}
+                            <select
+                              className={`select-priority ${(l.priority || 'MEDIUM').toLowerCase()}`}
+                              value={l.priority || 'MEDIUM'}
+                              onChange={(e) => updateLeadPriority(l.id, e.target.value)}
+                              title="Click to change Priority (Low, Medium, High)"
                             >
-                              {l.priority === 'HIGH' ? '🔥 HIGH' : l.priority === 'LOW' ? '🟢 LOW' : '⚡ MED'} ({l.score || 50})
-                            </span>
+                              <option value="HIGH">🔥 HIGH ({l.score || 70})</option>
+                              <option value="MEDIUM">⚡ MED ({l.score || 50})</option>
+                              <option value="LOW">🟢 LOW ({l.score || 35})</option>
+                            </select>
                           </td>
                           <td>
                             <b>{l.name}</b>
@@ -3183,6 +3213,20 @@ export default function App() {
                   <option value="REFERRAL">Referral</option>
                   <option value="LINKEDIN">LinkedIn</option>
                   <option value="OTHER">Other</option>
+                </select>
+              </label>
+              <label>
+                Priority Level
+                <select
+                  value={leadForm.priority}
+                  onChange={(e) =>
+                    setLeadForm({ ...leadForm, priority: e.target.value })
+                  }
+                >
+                  <option value="">Auto (Calculate from score)</option>
+                  <option value="HIGH">🔥 High Priority</option>
+                  <option value="MEDIUM">⚡ Medium Priority</option>
+                  <option value="LOW">🟢 Low Priority (Phone Available)</option>
                 </select>
               </label>
             </div>

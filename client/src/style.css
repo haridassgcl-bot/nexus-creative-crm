@@ -48,6 +48,10 @@
 .badge.high{background:#fee2e2;color:#b91c1c;border:1px solid #fecaca}
 .badge.medium{background:#fef3c7;color:#b45309;border:1px solid #fde68a}
 .badge.low{background:#f1f5f9;color:#475569;border:1px solid #e2e8f0}
+.select-priority{border-radius:6px;font-size:10px;font-weight:700;padding:4px 8px;cursor:pointer;outline:none;border:1px solid transparent;transition:all 0.15s ease}
+.select-priority.high{background:#fee2e2;color:#b91c1c;border-color:#fecaca}
+.select-priority.medium{background:#fef3c7;color:#b45309;border-color:#fde68a}
+.select-priority.low{background:#e0f2fe;color:#0369a1;border-color:#bae6fd}
 
 /* Service Category Badges */
 .badge.cat{background:#eff6ff;color:#1d4ed8;font-size:9px;border-radius:4px}
