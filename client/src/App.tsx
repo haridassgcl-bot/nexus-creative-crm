@@ -1843,14 +1843,6 @@ export default function App() {
                     <Download size={15} /> Export
                   </button>
                   <button
-                    className="outline"
-                    onClick={handleCleanJunkLeads}
-                    title="Remove leads with missing or invalid phone numbers. Leads with phone numbers (including Low Priority) are safely kept."
-                    style={{ color: '#dc2626', borderColor: '#fecaca' }}
-                  >
-                    <Trash2 size={14} /> Clean Missing Phone
-                  </button>
-                  <button
                     className="primary"
                     onClick={() => setShowLeadModal(true)}
                   >
