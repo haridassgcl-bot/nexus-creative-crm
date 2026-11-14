@@ -331,12 +331,23 @@ export default function App() {
 
   // Bulk Delete selected leads
   async function handleBulkDelete() {
-    const count = selectAllAcrossCRM ? totalLeads : selectedLeadIds.length;
-    if (!count) return;
+    const isAll = selectAllAcrossCRM || (selectedLeadIds.length > 0 && selectedLeadIds.length === totalLeads);
+    const count = isAll ? totalLeads : selectedLeadIds.length;
 
-    const confirmMsg = selectAllAcrossCRM
-      ? `⚠️ WARNING: Are you sure you want to permanently delete ALL ${totalLeads.toLocaleString('en-IN')} leads from the CRM? This action CANNOT be undone.`
-      : `Are you sure you want to delete ${count} selected lead(s)?`;
+    if (count === 0) {
+      const wantSelectAll = window.confirm(
+        `No leads are currently selected.\n\nDo you want to Select All ${totalLeads.toLocaleString('en-IN')} leads across the CRM so you can delete them?`
+      );
+      if (wantSelectAll) {
+        setSelectAllAcrossCRM(true);
+        setSelectedLeadIds(displayedLeads.map((l) => l.id));
+      }
+      return;
+    }
+
+    const confirmMsg = isAll
+      ? `⚠️ CRITICAL CONFIRMATION:\n\nAre you sure you want to permanently delete ALL ${totalLeads.toLocaleString('en-IN')} leads from the CRM?\n\nThis action CANNOT be undone.`
+      : `⚠️ CONFIRMATION:\n\nAre you sure you want to permanently delete the ${count} selected lead(s)?`;
 
     if (!window.confirm(confirmMsg)) return;
 
@@ -345,8 +356,8 @@ export default function App() {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({
-          ids: selectAllAcrossCRM ? [] : selectedLeadIds,
-          all: selectAllAcrossCRM,
+          ids: isAll ? [] : selectedLeadIds,
+          all: isAll,
         }),
       });
 
@@ -1772,6 +1783,52 @@ export default function App() {
                     />
                   </div>
                   <button
+                    type="button"
+                    className="outline"
+                    onClick={() => {
+                      if (selectAllAcrossCRM || selectedLeadIds.length > 0) {
+                        setSelectedLeadIds([]);
+                        setSelectAllAcrossCRM(false);
+                      } else {
+                        setSelectAllAcrossCRM(true);
+                        setSelectedLeadIds(displayedLeads.map((l) => l.id));
+                      }
+                    }}
+                    title="Select or deselect all leads in the CRM"
+                    style={{
+                      borderColor: selectAllAcrossCRM || selectedLeadIds.length > 0 ? '#0284c7' : '#bae6fd',
+                      color: selectAllAcrossCRM || selectedLeadIds.length > 0 ? '#0284c7' : '#0369a1',
+                      background: selectAllAcrossCRM || selectedLeadIds.length > 0 ? '#f0f9ff' : '#f8fafc',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <CheckSquare size={14} />
+                    {selectAllAcrossCRM
+                      ? `All ${totalLeads.toLocaleString('en-IN')} Selected`
+                      : selectedLeadIds.length > 0
+                      ? `${selectedLeadIds.length} Selected`
+                      : `Select All (${totalLeads.toLocaleString('en-IN')})`}
+                  </button>
+                  <button
+                    type="button"
+                    className="outline"
+                    onClick={handleBulkDelete}
+                    title="Delete selected leads in bulk"
+                    style={{
+                      color: '#dc2626',
+                      borderColor: '#fecaca',
+                      background: selectAllAcrossCRM || selectedLeadIds.length > 0 ? '#fef2f2' : undefined,
+                      fontWeight: 700,
+                    }}
+                  >
+                    <Trash2 size={14} />
+                    {selectAllAcrossCRM
+                      ? `Bulk Delete (All ${totalLeads.toLocaleString('en-IN')})`
+                      : selectedLeadIds.length > 0
+                      ? `Bulk Delete (${selectedLeadIds.length})`
+                      : 'Bulk Delete'}
+                  </button>
+                  <button
                     className="outline"
                     onClick={() => setShowBulkModal(true)}
                     title="Bulk upload leads from Excel"
@@ -1869,10 +1926,10 @@ export default function App() {
               </div>
 
               {/* Bulk Selection Action Bar */}
-              {selectedLeadIds.length > 0 && (
-                <div className="bulk-toolbar">
+              {(selectedLeadIds.length > 0 || selectAllAcrossCRM) && (
+                <div className="bulk-toolbar" style={{ background: '#f0f9ff', border: '1.5px solid #0284c7', padding: '12px 18px', borderRadius: '8px', marginBottom: '14px' }}>
                   <div className="bulk-toolbar-info">
-                    <CheckSquare size={16} color="#0284c7" />
+                    <CheckSquare size={18} color="#0284c7" />
                     <span>
                       <b>{selectAllAcrossCRM ? totalLeads.toLocaleString('en-IN') : selectedLeadIds.length}</b> lead(s) selected
                     </span>
@@ -1880,14 +1937,15 @@ export default function App() {
                       <button
                         type="button"
                         className="btn-select-all-crm"
+                        style={{ marginLeft: '10px' }}
                         onClick={() => setSelectAllAcrossCRM(true)}
                       >
-                        Select all {totalLeads.toLocaleString('en-IN')} leads across all pages
+                        👉 Click here to select ALL {totalLeads.toLocaleString('en-IN')} leads across all pages
                       </button>
                     )}
                     {selectAllAcrossCRM && (
-                      <span className="badge-all-crm">
-                        All {totalLeads.toLocaleString('en-IN')} leads across CRM selected
+                      <span className="badge-all-crm" style={{ padding: '3px 10px', fontSize: '11px' }}>
+                        ✓ All {totalLeads.toLocaleString('en-IN')} leads in CRM are selected
                       </span>
                     )}
                   </div>
@@ -1896,9 +1954,10 @@ export default function App() {
                       type="button"
                       className="btn-bulk-delete"
                       onClick={handleBulkDelete}
+                      style={{ padding: '8px 16px', fontSize: '13px' }}
                       title="Permanently delete selected leads"
                     >
-                      <Trash2 size={14} /> Delete Selected ({selectAllAcrossCRM ? totalLeads.toLocaleString('en-IN') : selectedLeadIds.length})
+                      <Trash2 size={15} /> Delete Selected ({selectAllAcrossCRM ? totalLeads.toLocaleString('en-IN') : selectedLeadIds.length})
                     </button>
                     <button
                       type="button"
@@ -1907,6 +1966,7 @@ export default function App() {
                         setSelectedLeadIds([]);
                         setSelectAllAcrossCRM(false);
                       }}
+                      style={{ padding: '8px 14px', fontSize: '12px' }}
                     >
                       Clear Selection
                     </button>
