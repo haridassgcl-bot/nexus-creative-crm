@@ -38,6 +38,7 @@ import {
   Server,
   Database,
   Printer,
+  CheckSquare,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -149,6 +150,24 @@ export default function App() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
 
+  // Selection and Bulk Actions state
+  const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
+  const [selectAllAcrossCRM, setSelectAllAcrossCRM] = useState(false);
+
+  // Global Pipeline & Stage counts (reflects all 1,035+ leads across CRM)
+  const [stageCounts, setStageCounts] = useState<Record<string, number>>({});
+  const [priorityCounts, setPriorityCounts] = useState<Record<string, number>>({ HIGH: 0, MEDIUM: 0, LOW: 0 });
+  const [totalPipelineValue, setTotalPipelineValue] = useState<number>(0);
+  const [pipelineLeads, setPipelineLeads] = useState<Lead[]>([]);
+  const [kanbanStageLimits, setKanbanStageLimits] = useState<Record<string, number>>({
+    NEW: 60,
+    CONTACTED: 60,
+    QUALIFIED: 60,
+    PROPOSAL: 60,
+    WON: 60,
+    LOST: 60,
+  });
+
   // Modals
   const [showLeadModal, setShowLeadModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
@@ -256,8 +275,91 @@ export default function App() {
       const total = Number(d.total) || (d.items ? d.items.length : 0);
       setTotalLeads(total);
       setTotalPages(d.totalPages || Math.ceil(total / targetLimit) || 1);
+      if (d.stageCounts) setStageCounts(d.stageCounts);
+      if (d.priorityCounts) setPriorityCounts(d.priorityCounts);
+      if (d.totalPipelineValue !== undefined) setTotalPipelineValue(Number(d.totalPipelineValue));
     } catch {
       setError('Cannot connect to CRM API. Check backend connection.');
+    }
+  }
+
+  // Load ALL pipeline leads for Sales Pipeline Kanban view (up to 5,000 leads)
+  async function loadPipelineLeads() {
+    if (!token) return;
+    try {
+      const params = new URLSearchParams();
+      if (divisionFilter) params.set('division', divisionFilter);
+      if (categoryFilter) params.set('serviceCategory', categoryFilter);
+      if (priorityFilter) params.set('priority', priorityFilter);
+      params.set('limit', '5000');
+      params.set('page', '1');
+
+      const r = await fetch(`${API}/crm/leads?${params.toString()}`, {
+        headers: authHeaders,
+      });
+      if (r.ok) {
+        const d = await r.json();
+        setPipelineLeads(d.items || []);
+        if (d.stageCounts) setStageCounts(d.stageCounts);
+        if (d.priorityCounts) setPriorityCounts(d.priorityCounts);
+        if (d.totalPipelineValue !== undefined) setTotalPipelineValue(Number(d.totalPipelineValue));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // Toggle single lead selection
+  function toggleSelectLead(id: string) {
+    setSelectAllAcrossCRM(false);
+    setSelectedLeadIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  // Toggle select all on the current page
+  function toggleSelectAllPage() {
+    setSelectAllAcrossCRM(false);
+    const pageIds = displayedLeads.map((l) => l.id);
+    const allSelected = pageIds.length > 0 && pageIds.every((id) => selectedLeadIds.includes(id));
+    if (allSelected) {
+      setSelectedLeadIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+    } else {
+      setSelectedLeadIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+    }
+  }
+
+  // Bulk Delete selected leads
+  async function handleBulkDelete() {
+    const count = selectAllAcrossCRM ? totalLeads : selectedLeadIds.length;
+    if (!count) return;
+
+    const confirmMsg = selectAllAcrossCRM
+      ? `⚠️ WARNING: Are you sure you want to permanently delete ALL ${totalLeads.toLocaleString('en-IN')} leads from the CRM? This action CANNOT be undone.`
+      : `Are you sure you want to delete ${count} selected lead(s)?`;
+
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      const res = await fetch(`${API}/crm/leads/bulk-delete`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          ids: selectAllAcrossCRM ? [] : selectedLeadIds,
+          all: selectAllAcrossCRM,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Bulk delete failed');
+
+      setSuccess(`🗑️ ${data.message || `Deleted ${count} leads successfully.`}`);
+      setSelectedLeadIds([]);
+      setSelectAllAcrossCRM(false);
+      loadLeads(1, pageSize);
+      loadPipelineLeads();
+    } catch (err: any) {
+      setError(err.message || 'Error deleting leads');
     }
   }
 
@@ -296,8 +398,11 @@ export default function App() {
       loadLeads(page, pageSize);
       loadCustomers();
       loadTasks();
+      if (section === 'Sales Pipeline' || section === 'Dashboard') {
+        loadPipelineLeads();
+      }
     }
-  }, [token, q, statusFilter, divisionFilter, categoryFilter, priorityFilter, sourceFilter, page, pageSize]);
+  }, [token, q, statusFilter, divisionFilter, categoryFilter, priorityFilter, sourceFilter, page, pageSize, section]);
 
   // Reset to page 1 whenever search query or filters change
   useEffect(() => {
@@ -1127,7 +1232,10 @@ export default function App() {
     });
     if (r.ok) {
       setSuccess(`Lead status updated to ${newStatus}`);
+      setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, status: newStatus as any } : l)));
+      setPipelineLeads((prev) => prev.map((l) => (l.id === id ? { ...l, status: newStatus as any } : l)));
       loadLeads();
+      loadPipelineLeads();
     }
   }
 
@@ -1466,34 +1574,41 @@ export default function App() {
               <div className="stat">
                 <span>🔥 High Priority</span>
                 <b style={{ color: '#b91c1c' }}>
-                  {leads.filter((x) => x.priority === 'HIGH').length}
+                  {(priorityCounts.HIGH !== undefined
+                    ? priorityCounts.HIGH
+                    : leads.filter((x) => x.priority === 'HIGH').length
+                  ).toLocaleString('en-IN')}
                 </b>
                 <small>High scoring deals</small>
               </div>
               <div className="stat">
                 <span>🟢 Low Priority</span>
                 <b style={{ color: '#0284c7' }}>
-                  {leads.filter((x) => x.priority === 'LOW').length}
+                  {(priorityCounts.LOW !== undefined
+                    ? priorityCounts.LOW
+                    : leads.filter((x) => x.priority === 'LOW').length
+                  ).toLocaleString('en-IN')}
                 </b>
                 <small>Phone available cases</small>
               </div>
               <div className="stat">
                 <span>Conversion Rate</span>
                 <b style={{ color: '#15803d' }}>
-                  {leads.length > 0
-                    ? ((leads.filter((x) => x.status === 'WON').length / leads.length) * 100).toFixed(1)
+                  {totalLeads > 0
+                    ? (((stageCounts.WON ?? leads.filter((x) => x.status === 'WON').length) / totalLeads) * 100).toFixed(1)
                     : 0}
                   %
                 </b>
-                <small>{leads.filter((x) => x.status === 'WON').length} won customers</small>
+                <small>{(stageCounts.WON ?? leads.filter((x) => x.status === 'WON').length).toLocaleString('en-IN')} won customers</small>
               </div>
               <div className="stat">
                 <span>Pipeline Value</span>
                 <b style={{ color: '#0369a1' }}>
                   ₹
-                  {leads
-                    .reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0)
-                    .toLocaleString('en-IN')}
+                  {(
+                    totalPipelineValue ||
+                    leads.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0)
+                  ).toLocaleString('en-IN')}
                 </b>
                 <small>Total potential deal value</small>
               </div>
@@ -1596,7 +1711,12 @@ export default function App() {
                   {PIPELINE_STAGES.map((s) => (
                     <div className="pipeline-row" key={s}>
                       <span>{s}</span>
-                      <b>{leads.filter((l) => l.status === s).length}</b>
+                      <b>
+                        {(stageCounts[s] !== undefined
+                          ? stageCounts[s]
+                          : leads.filter((l) => l.status === s).length
+                        ).toLocaleString('en-IN')}
+                      </b>
                     </div>
                   ))}
                 </section>
@@ -1748,10 +1868,65 @@ export default function App() {
                 </select>
               </div>
 
+              {/* Bulk Selection Action Bar */}
+              {selectedLeadIds.length > 0 && (
+                <div className="bulk-toolbar">
+                  <div className="bulk-toolbar-info">
+                    <CheckSquare size={16} color="#0284c7" />
+                    <span>
+                      <b>{selectAllAcrossCRM ? totalLeads.toLocaleString('en-IN') : selectedLeadIds.length}</b> lead(s) selected
+                    </span>
+                    {totalLeads > displayedLeads.length && !selectAllAcrossCRM && (
+                      <button
+                        type="button"
+                        className="btn-select-all-crm"
+                        onClick={() => setSelectAllAcrossCRM(true)}
+                      >
+                        Select all {totalLeads.toLocaleString('en-IN')} leads across all pages
+                      </button>
+                    )}
+                    {selectAllAcrossCRM && (
+                      <span className="badge-all-crm">
+                        All {totalLeads.toLocaleString('en-IN')} leads across CRM selected
+                      </span>
+                    )}
+                  </div>
+                  <div className="bulk-toolbar-actions">
+                    <button
+                      type="button"
+                      className="btn-bulk-delete"
+                      onClick={handleBulkDelete}
+                      title="Permanently delete selected leads"
+                    >
+                      <Trash2 size={14} /> Delete Selected ({selectAllAcrossCRM ? totalLeads.toLocaleString('en-IN') : selectedLeadIds.length})
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-bulk-cancel"
+                      onClick={() => {
+                        setSelectedLeadIds([]);
+                        setSelectAllAcrossCRM(false);
+                      }}
+                    >
+                      Clear Selection
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
+                      <th style={{ width: '42px', textAlign: 'center' }}>
+                        <input
+                          type="checkbox"
+                          className="table-checkbox"
+                          checked={displayedLeads.length > 0 && displayedLeads.every((l) => selectedLeadIds.includes(l.id))}
+                          onChange={toggleSelectAllPage}
+                          title="Select / Deselect all on this page"
+                        />
+                      </th>
                       <th>PRIORITY & SCORE</th>
                       <th>CONTACT & COMPANY</th>
                       <th>CATEGORY & SERVICE</th>
@@ -1768,7 +1943,20 @@ export default function App() {
                       const isOverdue = l.nextFollowUp && new Date(l.nextFollowUp) < new Date();
 
                       return (
-                        <tr key={l.id}>
+                        <tr
+                          key={l.id}
+                          style={{
+                            background: selectedLeadIds.includes(l.id) ? '#f0f9ff' : undefined,
+                          }}
+                        >
+                          <td style={{ textAlign: 'center' }}>
+                            <input
+                              type="checkbox"
+                              className="table-checkbox"
+                              checked={selectedLeadIds.includes(l.id)}
+                              onChange={() => toggleSelectLead(l.id)}
+                            />
+                          </td>
                           <td>
                             <select
                               className={`select-priority ${(l.priority || 'MEDIUM').toLowerCase()}`}
@@ -1899,7 +2087,7 @@ export default function App() {
                     })}
                     {!displayedLeads.length && (
                       <tr>
-                        <td colSpan={9} className="empty">
+                        <td colSpan={10} className="empty">
                           No matching leads found.
                         </td>
                       </tr>
@@ -1964,6 +2152,7 @@ export default function App() {
                       <option value={250}>250</option>
                       <option value={500}>500</option>
                       <option value={1000}>1000</option>
+                      <option value={2000}>2000 (All Leads)</option>
                     </select>
                   </div>
 
@@ -2015,17 +2204,21 @@ export default function App() {
           {section === 'Sales Pipeline' && (
             <div className="kanban-board">
               {PIPELINE_STAGES.map((stage, idx) => {
-                const stageLeads = leads.filter((l) => l.status === stage);
+                const activePool = pipelineLeads.length > 0 ? pipelineLeads : leads;
+                const stageLeads = activePool.filter((l) => l.status === stage);
                 const nextStage = PIPELINE_STAGES[idx + 1];
+                const totalInStage = stageCounts[stage] !== undefined ? stageCounts[stage] : stageLeads.length;
+                const limitForStage = kanbanStageLimits[stage] || 60;
+                const displayedCards = stageLeads.slice(0, limitForStage);
 
                 return (
                   <div className="kanban-col" key={stage}>
                     <div className="kanban-col-head">
                       <b>{stage}</b>
-                      <span>{stageLeads.length}</span>
+                      <span>{totalInStage.toLocaleString('en-IN')}</span>
                     </div>
                     <div className="kanban-cards">
-                      {stageLeads.map((lead) => (
+                      {displayedCards.map((lead) => (
                         <div className="kanban-card" key={lead.id}>
                           <h4>{lead.name}</h4>
                           <p>{lead.company || lead.phone || lead.email}</p>
@@ -2036,8 +2229,7 @@ export default function App() {
                           )}
                           {lead.estimatedValue ? (
                             <span className="price">
-                              ₹
-                              {Number(lead.estimatedValue).toLocaleString('en-IN')}
+                              ₹{Number(lead.estimatedValue).toLocaleString('en-IN')}
                             </span>
                           ) : null}
                           <div className="kanban-card-foot">
@@ -2060,6 +2252,20 @@ export default function App() {
                           </div>
                         </div>
                       ))}
+                      {stageLeads.length > limitForStage && (
+                        <button
+                          type="button"
+                          className="kanban-load-more"
+                          onClick={() =>
+                            setKanbanStageLimits((prev) => ({
+                              ...prev,
+                              [stage]: (prev[stage] || 60) + 100,
+                            }))
+                          }
+                        >
+                          + Load {Math.min(100, stageLeads.length - limitForStage)} more ({stageLeads.length - limitForStage} remaining)
+                        </button>
+                      )}
                       {!stageLeads.length && (
                         <p style={{ color: '#94a3b8', fontSize: 11, textAlign: 'center', margin: 'auto' }}>
                           No leads in {stage}

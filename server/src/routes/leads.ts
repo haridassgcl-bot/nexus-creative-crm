@@ -632,7 +632,7 @@ router.get('/', async (req, res) => {
       : {}),
   };
 
-  const [items, total] = await Promise.all([
+  const [items, total, stageGroup, priorityGroup, aggregateValue] = await Promise.all([
     prisma.lead.findMany({
       where,
       skip: (page - 1) * limit,
@@ -644,9 +644,32 @@ router.get('/', async (req, res) => {
       },
     }),
     prisma.lead.count({ where }),
+    prisma.lead.groupBy({ by: ['status'], _count: { id: true } }),
+    prisma.lead.groupBy({ by: ['priority'], _count: { id: true } }),
+    prisma.lead.aggregate({ _sum: { estimatedValue: true } }),
   ]);
 
-  res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
+  const stageCounts: Record<string, number> = {};
+  stageGroup.forEach((g) => {
+    stageCounts[g.status] = g._count.id;
+  });
+
+  const priorityCounts: Record<string, number> = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+  priorityGroup.forEach((g) => {
+    const p = g.priority || 'MEDIUM';
+    priorityCounts[p] = (priorityCounts[p] || 0) + g._count.id;
+  });
+
+  res.json({
+    items,
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+    stageCounts,
+    priorityCounts,
+    totalPipelineValue: aggregateValue._sum.estimatedValue || 0,
+  });
 });
 
 // -----------------------------------------------------------------------------
@@ -818,7 +841,42 @@ router.post('/cleanup', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// DELETE lead
+// POST /bulk-delete - Bulk delete multiple selected leads
+// -----------------------------------------------------------------------------
+router.post('/bulk-delete', async (req, res) => {
+  try {
+    const { ids, all } = req.body || {};
+
+    if (all === true) {
+      const result = await prisma.lead.deleteMany({});
+      return res.json({
+        success: true,
+        message: `Successfully deleted all ${result.count} leads from CRM.`,
+        deletedCount: result.count,
+      });
+    }
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ error: 'Please provide an array of lead IDs to delete.' });
+    }
+
+    const result = await prisma.lead.deleteMany({
+      where: { id: { in: ids } },
+    });
+
+    res.json({
+      success: true,
+      message: `Successfully deleted ${result.count} selected lead(s).`,
+      deletedCount: result.count,
+    });
+  } catch (err: any) {
+    console.error('Error during bulk delete:', err);
+    res.status(500).json({ error: 'Failed to delete leads', details: err.message });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// DELETE single lead
 // -----------------------------------------------------------------------------
 router.delete('/:id', async (req, res) => {
   try {
