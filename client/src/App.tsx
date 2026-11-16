@@ -374,6 +374,47 @@ export default function App() {
     }
   }
 
+  // Bulk Move selected leads to another pipeline stage / status
+  async function handleBulkUpdateStatus(targetStage: string) {
+    if (!targetStage) return;
+    const isAll = selectAllAcrossCRM || (selectedLeadIds.length > 0 && selectedLeadIds.length === totalLeads);
+    const count = isAll ? totalLeads : selectedLeadIds.length;
+
+    if (count === 0) {
+      setError('Please select at least one lead to move.');
+      return;
+    }
+
+    const confirmMsg = isAll
+      ? `Are you sure you want to move ALL ${totalLeads.toLocaleString('en-IN')} leads to "${targetStage}" stage?`
+      : `Are you sure you want to move the ${count} selected lead(s) to "${targetStage}" stage?`;
+
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      const res = await fetch(`${API}/crm/leads/bulk-update-status`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          ids: isAll ? [] : selectedLeadIds,
+          status: targetStage,
+          all: isAll,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Bulk status update failed');
+
+      setSuccess(`🚀 ${data.message || `Moved ${count} leads to ${targetStage} successfully.`}`);
+      setSelectedLeadIds([]);
+      setSelectAllAcrossCRM(false);
+      loadLeads(page, pageSize);
+      loadPipelineLeads();
+    } catch (err: any) {
+      setError(err.message || 'Error updating leads status');
+    }
+  }
+
   // Load customers
   async function loadCustomers() {
     if (!token) return;
@@ -1783,6 +1824,20 @@ export default function App() {
                     />
                   </div>
                   <button
+                    className="outline"
+                    onClick={() => setShowBulkModal(true)}
+                    title="Bulk upload leads from Excel"
+                  >
+                    <Upload size={15} /> Bulk Upload
+                  </button>
+                  <button
+                    className="outline"
+                    onClick={exportLeadsToExcel}
+                    title="Export all leads to Excel"
+                  >
+                    <Download size={15} /> Export
+                  </button>
+                  <button
                     type="button"
                     className="outline"
                     onClick={() => {
@@ -1827,20 +1882,6 @@ export default function App() {
                       : selectedLeadIds.length > 0
                       ? `Bulk Delete (${selectedLeadIds.length})`
                       : 'Bulk Delete'}
-                  </button>
-                  <button
-                    className="outline"
-                    onClick={() => setShowBulkModal(true)}
-                    title="Bulk upload leads from Excel"
-                  >
-                    <Upload size={15} /> Bulk Upload
-                  </button>
-                  <button
-                    className="outline"
-                    onClick={exportLeadsToExcel}
-                    title="Export all leads to Excel"
-                  >
-                    <Download size={15} /> Export
                   </button>
                   <button
                     className="primary"
@@ -1942,6 +1983,38 @@ export default function App() {
                     )}
                   </div>
                   <div className="bulk-toolbar-actions">
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 700, color: '#0369a1' }}>Move Stage:</span>
+                      <select
+                        className="select-sm"
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleBulkUpdateStatus(e.target.value);
+                            e.target.value = '';
+                          }
+                        }}
+                        style={{
+                          background: '#fff',
+                          borderColor: '#38bdf8',
+                          color: '#0284c7',
+                          fontWeight: 700,
+                          fontSize: '12px',
+                          padding: '7px 10px',
+                          borderRadius: '6px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <option value="" disabled>Move Selected to Stage ➡️</option>
+                        <option value="NEW">NEW</option>
+                        <option value="CONTACTED">CONTACTED</option>
+                        <option value="QUALIFIED">QUALIFIED</option>
+                        <option value="PROPOSAL">PROPOSAL</option>
+                        <option value="NEGOTIATION">NEGOTIATION</option>
+                        <option value="WON">WON</option>
+                        <option value="LOST">LOST</option>
+                      </select>
+                    </div>
                     <button
                       type="button"
                       className="btn-bulk-delete"
@@ -2264,14 +2337,37 @@ export default function App() {
                 const displayedCards = stageLeads.slice(0, limitForStage);
 
                 return (
-                  <div className="kanban-col" key={stage}>
+                  <div
+                    className="kanban-col"
+                    key={stage}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const leadId = e.dataTransfer.getData('text/plain');
+                      if (leadId) {
+                        updateLeadStatus(leadId, stage);
+                      }
+                    }}
+                  >
                     <div className="kanban-col-head">
                       <b>{stage}</b>
                       <span>{totalInStage.toLocaleString('en-IN')}</span>
                     </div>
                     <div className="kanban-cards">
                       {displayedCards.map((lead) => (
-                        <div className="kanban-card" key={lead.id}>
+                        <div
+                          className="kanban-card"
+                          key={lead.id}
+                          draggable={true}
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData('text/plain', lead.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                          }}
+                          style={{ cursor: 'grab' }}
+                        >
                           <h4>{lead.name}</h4>
                           <p>{lead.company || lead.phone || lead.email}</p>
                           {lead.serviceInterest && (

@@ -876,6 +876,49 @@ router.post('/bulk-delete', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
+// POST /bulk-update-status - Bulk update pipeline stage / status of selected leads
+// -----------------------------------------------------------------------------
+router.post('/bulk-update-status', async (req, res) => {
+  try {
+    const { ids, status, all } = req.body || {};
+
+    const validStatuses = ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST'];
+    if (!status || !validStatuses.includes(status)) {
+      return res.status(400).json({ error: `Invalid status. Must be one of: ${validStatuses.join(', ')}` });
+    }
+
+    if (all === true) {
+      const result = await prisma.lead.updateMany({
+        data: { status },
+      });
+      return res.json({
+        success: true,
+        message: `Successfully moved all ${result.count} leads to "${status}".`,
+        updatedCount: result.count,
+      });
+    }
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ error: 'Please provide an array of lead IDs to update.' });
+    }
+
+    const result = await prisma.lead.updateMany({
+      where: { id: { in: ids } },
+      data: { status },
+    });
+
+    res.json({
+      success: true,
+      message: `Successfully moved ${result.count} selected lead(s) to "${status}".`,
+      updatedCount: result.count,
+    });
+  } catch (err: any) {
+    console.error('Error during bulk status update:', err);
+    res.status(500).json({ error: 'Failed to update leads status', details: err.message });
+  }
+});
+
+// -----------------------------------------------------------------------------
 // DELETE single lead
 // -----------------------------------------------------------------------------
 router.delete('/:id', async (req, res) => {
