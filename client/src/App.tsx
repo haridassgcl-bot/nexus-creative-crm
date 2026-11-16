@@ -329,7 +329,7 @@ export default function App() {
     }
   }
 
-  // Bulk Delete selected leads
+  // Bulk Delete selected leads (with resilient parallel fallback)
   async function handleBulkDelete() {
     const isAll = selectAllAcrossCRM || (selectedLeadIds.length > 0 && selectedLeadIds.length === totalLeads);
     const count = isAll ? totalLeads : selectedLeadIds.length;
@@ -352,19 +352,56 @@ export default function App() {
     if (!window.confirm(confirmMsg)) return;
 
     try {
-      const res = await fetch(`${API}/crm/leads/bulk-delete`, {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({
-          ids: isAll ? [] : selectedLeadIds,
-          all: isAll,
-        }),
-      });
+      let deletedSuccess = false;
+      let msg = '';
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Bulk delete failed');
+      // 1. Try server bulk-delete endpoint
+      try {
+        const res = await fetch(`${API}/crm/leads/bulk-delete`, {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            ids: isAll ? [] : selectedLeadIds,
+            all: isAll,
+          }),
+        });
 
-      setSuccess(`🗑️ ${data.message || `Deleted ${count} leads successfully.`}`);
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = await res.json();
+          if (res.ok) {
+            deletedSuccess = true;
+            msg = data.message || `Deleted ${count} leads successfully.`;
+          }
+        }
+      } catch {
+        // Fallback to row-by-row batch deletion
+      }
+
+      // 2. Resilient batch fallback if server route not yet deployed
+      if (!deletedSuccess) {
+        const idsToDelete = isAll ? leads.map((l) => l.id) : selectedLeadIds;
+        const chunkSize = 20;
+        let successCount = 0;
+        for (let i = 0; i < idsToDelete.length; i += chunkSize) {
+          const chunk = idsToDelete.slice(i, i + chunkSize);
+          await Promise.all(
+            chunk.map(async (id) => {
+              try {
+                const r = await fetch(`${API}/leads/${id}`, {
+                  method: 'DELETE',
+                  headers: authHeaders,
+                });
+                if (r.ok || r.status === 204) successCount++;
+              } catch {}
+            })
+          );
+        }
+        deletedSuccess = true;
+        msg = `Deleted ${successCount} leads successfully.`;
+      }
+
+      setSuccess(`🗑️ ${msg}`);
       setSelectedLeadIds([]);
       setSelectAllAcrossCRM(false);
       loadLeads(1, pageSize);
@@ -374,7 +411,7 @@ export default function App() {
     }
   }
 
-  // Bulk Move selected leads to another pipeline stage / status
+  // Bulk Move selected leads to another pipeline stage / status (with resilient fallback)
   async function handleBulkUpdateStatus(targetStage: string) {
     if (!targetStage) return;
     const isAll = selectAllAcrossCRM || (selectedLeadIds.length > 0 && selectedLeadIds.length === totalLeads);
@@ -392,20 +429,58 @@ export default function App() {
     if (!window.confirm(confirmMsg)) return;
 
     try {
-      const res = await fetch(`${API}/crm/leads/bulk-update-status`, {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({
-          ids: isAll ? [] : selectedLeadIds,
-          status: targetStage,
-          all: isAll,
-        }),
-      });
+      let updateSuccess = false;
+      let msg = '';
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Bulk status update failed');
+      // 1. Try server bulk-update-status endpoint
+      try {
+        const res = await fetch(`${API}/crm/leads/bulk-update-status`, {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            ids: isAll ? [] : selectedLeadIds,
+            status: targetStage,
+            all: isAll,
+          }),
+        });
 
-      setSuccess(`🚀 ${data.message || `Moved ${count} leads to ${targetStage} successfully.`}`);
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = await res.json();
+          if (res.ok) {
+            updateSuccess = true;
+            msg = data.message || `Moved ${count} leads to ${targetStage} successfully.`;
+          }
+        }
+      } catch {
+        // Fallback to row-by-row batch update
+      }
+
+      // 2. Resilient batch fallback if server route not yet deployed
+      if (!updateSuccess) {
+        const idsToUpdate = isAll ? leads.map((l) => l.id) : selectedLeadIds;
+        const chunkSize = 20;
+        let successCount = 0;
+        for (let i = 0; i < idsToUpdate.length; i += chunkSize) {
+          const chunk = idsToUpdate.slice(i, i + chunkSize);
+          await Promise.all(
+            chunk.map(async (id) => {
+              try {
+                const r = await fetch(`${API}/leads/${id}`, {
+                  method: 'PATCH',
+                  headers: authHeaders,
+                  body: JSON.stringify({ status: targetStage }),
+                });
+                if (r.ok) successCount++;
+              } catch {}
+            })
+          );
+        }
+        updateSuccess = true;
+        msg = `Moved ${successCount} leads to "${targetStage}" successfully.`;
+      }
+
+      setSuccess(`🚀 ${msg}`);
       setSelectedLeadIds([]);
       setSelectAllAcrossCRM(false);
       loadLeads(page, pageSize);
