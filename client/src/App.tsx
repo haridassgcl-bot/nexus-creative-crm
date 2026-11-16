@@ -2043,15 +2043,6 @@ export default function App() {
                 <table>
                   <thead>
                     <tr>
-                      <th style={{ width: '42px', textAlign: 'center' }}>
-                        <input
-                          type="checkbox"
-                          className="table-checkbox"
-                          checked={displayedLeads.length > 0 && displayedLeads.every((l) => selectedLeadIds.includes(l.id))}
-                          onChange={toggleSelectAllPage}
-                          title="Select / Deselect all on this page"
-                        />
-                      </th>
                       <th>PRIORITY & SCORE</th>
                       <th>CONTACT & COMPANY</th>
                       <th>CATEGORY & SERVICE</th>
@@ -2061,6 +2052,16 @@ export default function App() {
                       <th>STATUS</th>
                       <th>COMMUNICATION</th>
                       <th>ACTIONS</th>
+                      <th style={{ width: '50px', textAlign: 'center' }} title="Select / Deselect all on this page">
+                        <span style={{ fontSize: '9px', display: 'block', marginBottom: '4px' }}>SELECT</span>
+                        <input
+                          type="checkbox"
+                          className="table-checkbox"
+                          checked={displayedLeads.length > 0 && displayedLeads.every((l) => selectedLeadIds.includes(l.id))}
+                          onChange={toggleSelectAllPage}
+                          title="Select / Deselect all on this page"
+                        />
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2074,14 +2075,6 @@ export default function App() {
                             background: selectedLeadIds.includes(l.id) ? '#f0f9ff' : undefined,
                           }}
                         >
-                          <td style={{ textAlign: 'center' }}>
-                            <input
-                              type="checkbox"
-                              className="table-checkbox"
-                              checked={selectedLeadIds.includes(l.id)}
-                              onChange={() => toggleSelectLead(l.id)}
-                            />
-                          </td>
                           <td>
                             <select
                               className={`select-priority ${(l.priority || 'MEDIUM').toLowerCase()}`}
@@ -2206,6 +2199,15 @@ export default function App() {
                                 <Trash2 size={13} />
                               </button>
                             </div>
+                          </td>
+                          <td style={{ textAlign: 'center', width: '50px' }}>
+                            <input
+                              type="checkbox"
+                              className="table-checkbox"
+                              checked={selectedLeadIds.includes(l.id)}
+                              onChange={() => toggleSelectLead(l.id)}
+                              title="Select this lead"
+                            />
                           </td>
                         </tr>
                       );
