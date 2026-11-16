@@ -299,10 +299,24 @@ export default function App() {
       });
       if (r.ok) {
         const d = await r.json();
-        setPipelineLeads(d.items || []);
+        const items = d.items || [];
+        setPipelineLeads(items);
         if (d.stageCounts) setStageCounts(d.stageCounts);
         if (d.priorityCounts) setPriorityCounts(d.priorityCounts);
         if (d.totalPipelineValue !== undefined) setTotalPipelineValue(Number(d.totalPipelineValue));
+
+        if ((!d.priorityCounts || (!d.priorityCounts.HIGH && !d.priorityCounts.LOW)) && items.length > 0) {
+          const pc = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+          items.forEach((l: any) => {
+            const p = l.priority || 'MEDIUM';
+            if (p in pc) pc[p as keyof typeof pc]++;
+          });
+          setPriorityCounts(pc);
+        }
+        if ((d.totalPipelineValue === undefined || d.totalPipelineValue === 0) && items.length > 0) {
+          const pv = items.reduce((sum: number, l: any) => sum + (Number(l.estimatedValue) || 0), 0);
+          setTotalPipelineValue(pv);
+        }
       }
     } catch {
       // ignore
@@ -525,9 +539,7 @@ export default function App() {
       loadLeads(page, pageSize);
       loadCustomers();
       loadTasks();
-      if (section === 'Sales Pipeline' || section === 'Dashboard') {
-        loadPipelineLeads();
-      }
+      loadPipelineLeads();
     }
   }, [token, q, statusFilter, divisionFilter, categoryFilter, priorityFilter, sourceFilter, page, pageSize, section]);
 
@@ -1628,8 +1640,8 @@ export default function App() {
             <div>
               <p className="eyebrow">BUSINESS OVERVIEW</p>
               <h1>
-                {section === 'Dashboard'
-                  ? 'Good morning, Haridass'
+                {section === 'Dashboard' || section === 'Leads'
+                  ? 'Hi, Haridass'
                   : section}
               </h1>
               <p>Manage leads, customers, and growth for Nexus Creative.</p>
@@ -1691,56 +1703,56 @@ export default function App() {
           {/* KPI Stats (Dashboard & Leads & Pipeline) */}
           {(section === 'Dashboard' ||
             section === 'Leads' ||
-            section === 'Sales Pipeline') && (
-            <div className="stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-              <div className="stat">
-                <span>Total Leads</span>
-                <b>{(totalLeads || leads.length).toLocaleString('en-IN')}</b>
-                <small>Prospects in CRM ({leads.length} loaded)</small>
+            section === 'Sales Pipeline') && (() => {
+            const activePool = pipelineLeads.length > 0 ? pipelineLeads : leads;
+            const calcHigh = activePool.filter((x) => x.priority === 'HIGH').length;
+            const calcLow = activePool.filter((x) => x.priority === 'LOW').length;
+            const calcValue = activePool.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0);
+
+            const displayHigh = priorityCounts.HIGH && priorityCounts.HIGH > 0 ? priorityCounts.HIGH : calcHigh;
+            const displayLow = priorityCounts.LOW && priorityCounts.LOW > 0 ? priorityCounts.LOW : calcLow;
+            const displayPipelineVal = totalPipelineValue && totalPipelineValue > 0 ? totalPipelineValue : calcValue;
+            const wonCount = stageCounts.WON ?? activePool.filter((x) => x.status === 'WON').length;
+            const actualTotal = totalLeads || activePool.length;
+
+            return (
+              <div className="stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+                <div className="stat">
+                  <span>Total Leads</span>
+                  <b>{actualTotal.toLocaleString('en-IN')}</b>
+                  <small>Prospects in CRM ({actualTotal} leads)</small>
+                </div>
+                <div className="stat">
+                  <span>🔥 High Priority</span>
+                  <b style={{ color: '#b91c1c' }}>
+                    {displayHigh.toLocaleString('en-IN')}
+                  </b>
+                  <small>High scoring deals</small>
+                </div>
+                <div className="stat">
+                  <span>🟢 Low Priority</span>
+                  <b style={{ color: '#0284c7' }}>
+                    {displayLow.toLocaleString('en-IN')}
+                  </b>
+                  <small>Phone available cases</small>
+                </div>
+                <div className="stat">
+                  <span>Conversion Rate</span>
+                  <b style={{ color: '#15803d' }}>
+                    {actualTotal > 0 ? ((wonCount / actualTotal) * 100).toFixed(1) : 0}%
+                  </b>
+                  <small>{wonCount.toLocaleString('en-IN')} won customers</small>
+                </div>
+                <div className="stat">
+                  <span>Pipeline Value</span>
+                  <b style={{ color: '#0369a1' }}>
+                    ₹{displayPipelineVal.toLocaleString('en-IN')}
+                  </b>
+                  <small>Total potential deal value</small>
+                </div>
               </div>
-              <div className="stat">
-                <span>🔥 High Priority</span>
-                <b style={{ color: '#b91c1c' }}>
-                  {(priorityCounts.HIGH !== undefined
-                    ? priorityCounts.HIGH
-                    : leads.filter((x) => x.priority === 'HIGH').length
-                  ).toLocaleString('en-IN')}
-                </b>
-                <small>High scoring deals</small>
-              </div>
-              <div className="stat">
-                <span>🟢 Low Priority</span>
-                <b style={{ color: '#0284c7' }}>
-                  {(priorityCounts.LOW !== undefined
-                    ? priorityCounts.LOW
-                    : leads.filter((x) => x.priority === 'LOW').length
-                  ).toLocaleString('en-IN')}
-                </b>
-                <small>Phone available cases</small>
-              </div>
-              <div className="stat">
-                <span>Conversion Rate</span>
-                <b style={{ color: '#15803d' }}>
-                  {totalLeads > 0
-                    ? (((stageCounts.WON ?? leads.filter((x) => x.status === 'WON').length) / totalLeads) * 100).toFixed(1)
-                    : 0}
-                  %
-                </b>
-                <small>{(stageCounts.WON ?? leads.filter((x) => x.status === 'WON').length).toLocaleString('en-IN')} won customers</small>
-              </div>
-              <div className="stat">
-                <span>Pipeline Value</span>
-                <b style={{ color: '#0369a1' }}>
-                  ₹
-                  {(
-                    totalPipelineValue ||
-                    leads.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0)
-                  ).toLocaleString('en-IN')}
-                </b>
-                <small>Total potential deal value</small>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* SECTION: DASHBOARD */}
           {section === 'Dashboard' && (
