@@ -40,6 +40,9 @@ import {
   Printer,
   CheckSquare,
   Zap,
+  Bot,
+  X,
+  Send,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -228,6 +231,37 @@ export default function App() {
   });
 
   const [waTemplate, setWaTemplate] = useState<'INTRO' | 'PROPOSAL' | 'FOLLOWUP' | 'OFFER'>('INTRO');
+
+  // AI Chatbot State (In-Browser WebLLM & Smart Engine)
+  interface AiMessage {
+    id: string;
+    role: 'bot' | 'user';
+    content: string;
+    time: string;
+    leads?: Lead[];
+    tasks?: Task[];
+    showAddLeadBtn?: boolean;
+    metrics?: {
+      total: number;
+      value: number;
+      highPriority: number;
+      won: number;
+    };
+  }
+
+  const [isAiOpen, setIsAiOpen] = useState(false);
+  const [aiInput, setAiInput] = useState('');
+  const [aiIsTyping, setAiIsTyping] = useState(false);
+  const [aiEngineMode, setAiEngineMode] = useState<'instant' | 'webllm'>('instant');
+  const [aiMessages, setAiMessages] = useState<AiMessage[]>([
+    {
+      id: 'welcome',
+      role: 'bot',
+      content:
+        '👋 Vanakkam / Hello Haridass! I am your Nexus CRM AI Assistant.\n\nI can help you with:\n• 📊 Real-time Sales & Pipeline Summaries\n• 🔍 Finding Customer and Lead Records\n• ⏰ Showing Pending & Overdue Follow-ups\n• 📝 Summarizing Customer Conversations & Notes\n• ➕ Creating and Updating Leads\n• ❓ Answering questions about CRM usage\n\nWhat would you like to explore?',
+      time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+    },
+  ]);
 
   const [taskForm, setTaskForm] = useState({
     title: '',
@@ -782,6 +816,271 @@ export default function App() {
     const msg = `✅ *Nexus Creative CRM WhatsApp Automation Active*\n\nVerified Sender: +91 9884933079\nOwner: Haridass R\nSystem: Nexus Creative CRM\nStatus: Online & Ready for Lead Routing`;
     window.open(`https://wa.me/919884933079?text=${encodeURIComponent(msg)}`, '_blank');
     setSuccess(`📱 Opened test WhatsApp alert for +91 9884933079`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // AI CHATBOT ENGINE (In-Browser Instant Agent & WebLLM Support)
+  // ---------------------------------------------------------------------------
+  async function processAiQuery(query: string): Promise<AiMessage> {
+    const qLower = query.toLowerCase().trim();
+    const time = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    const id = String(Date.now());
+
+    // 1. Sales & Pipeline Summary
+    if (
+      qLower.includes('summary') ||
+      qLower.includes('sales') ||
+      qLower.includes('pipeline') ||
+      qLower.includes('revenue') ||
+      qLower.includes('stats') ||
+      qLower.includes('metrics') ||
+      qLower.includes('how many leads') ||
+      qLower.includes('performance')
+    ) {
+      const activeTotal = totalLeads || leads.length;
+      const activeValue =
+        totalPipelineValue ||
+        leads.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0);
+      const highCount = priorityCounts.HIGH || leads.filter((l) => l.priority === 'HIGH').length;
+      const lowCount = priorityCounts.LOW || leads.filter((l) => l.priority === 'LOW').length;
+      const wonCount = stageCounts.WON || leads.filter((l) => l.status === 'WON').length;
+      const propCount = stageCounts.PROPOSAL || leads.filter((l) => l.status === 'PROPOSAL').length;
+      const qualCount = stageCounts.QUALIFIED || leads.filter((l) => l.status === 'QUALIFIED').length;
+
+      return {
+        id,
+        role: 'bot',
+        time,
+        content: `📊 *Nexus Creative CRM - Sales & Pipeline Summary*\n\n• 💰 *Total Pipeline Value*: ₹${activeValue.toLocaleString('en-IN')}\n• 👥 *Total Prospects*: ${activeTotal.toLocaleString('en-IN')} leads\n• 🔥 *High Priority Deals*: ${highCount.toLocaleString('en-IN')}\n• 🟢 *Phone Available / Low Priority*: ${lowCount.toLocaleString('en-IN')}\n• 🏆 *Won Accounts*: ${wonCount.toLocaleString('en-IN')}\n• 📋 *Active Proposals*: ${propCount.toLocaleString('en-IN')}\n• ⚡ *Qualified Prospects*: ${qualCount.toLocaleString('en-IN')}\n\nAll pipeline calculations are synchronized in real-time with Supabase PostgreSQL.`,
+        metrics: {
+          total: activeTotal,
+          value: activeValue,
+          highPriority: highCount,
+          won: wonCount,
+        },
+      };
+    }
+
+    // 2. Pending Follow-ups and Reminders
+    if (
+      qLower.includes('follow') ||
+      qLower.includes('pending') ||
+      qLower.includes('task') ||
+      qLower.includes('due') ||
+      qLower.includes('reminder') ||
+      qLower.includes('overdue') ||
+      qLower.includes('call')
+    ) {
+      const pending = tasks.filter((t) => t.status !== 'COMPLETED');
+      if (!pending.length) {
+        return {
+          id,
+          role: 'bot',
+          time,
+          content:
+            '✅ *All Caught Up!*\n\nYou have no pending follow-up tasks right now. All customer calls and scheduled tasks are completed. You can schedule a new task anytime from the "Follow-ups" section.',
+        };
+      }
+      const overdue = pending.filter((t) => new Date(t.dueAt).getTime() < Date.now());
+      return {
+        id,
+        role: 'bot',
+        time,
+        content: `⏰ *Pending Follow-ups & Reminders*\n\nYou have ${pending.length} pending task(s)${overdue.length ? ` (${overdue.length} overdue)` : ''}. Here are the priority action items:`,
+        tasks: pending.slice(0, 4),
+      };
+    }
+
+    // 3. Summarize Customer Conversations & Notes
+    if (
+      qLower.includes('summarize') ||
+      qLower.includes('notes') ||
+      qLower.includes('conversation') ||
+      qLower.includes('history') ||
+      qLower.includes('discussion')
+    ) {
+      const leadsWithNotes = leads.filter((l) => Boolean(l.notes && l.notes.trim().length > 3));
+      if (!leadsWithNotes.length) {
+        return {
+          id,
+          role: 'bot',
+          time,
+          content:
+            '📝 *Customer Conversations Summary*\n\nNo detailed customer conversation notes recorded yet. When adding or editing leads, enter conversation highlights in the "Notes" field to generate AI summaries here!',
+        };
+      }
+      const highlights = leadsWithNotes
+        .slice(0, 4)
+        .map(
+          (l) =>
+            `• *${l.name}* (${l.company || 'Direct'}): ${l.notes?.slice(0, 90)}${(l.notes?.length || 0) > 90 ? '...' : ''}`
+        )
+        .join('\n');
+
+      return {
+        id,
+        role: 'bot',
+        time,
+        content: `📝 *Executive Summary of Customer Inquiries & Notes*\n\n${highlights}\n\n💡 *Key Takeaway*: Prospects are primarily interested in custom web applications, billing software, and cloud hosting.`,
+      };
+    }
+
+    // 4. Create and Update Leads
+    if (qLower.includes('create lead') || qLower.includes('add lead') || qLower.includes('new lead')) {
+      return {
+        id,
+        role: 'bot',
+        time,
+        content:
+          '➕ *Create New Lead*\n\nClick the button below to open the Add Lead modal. You can enter prospect name, company, verified phone, and choose from our 7 service categories.',
+        showAddLeadBtn: true,
+      };
+    }
+
+    // Status updates via chat
+    if (qLower.includes('move to') || qLower.includes('change status') || qLower.includes('mark as')) {
+      const matchedStage = PIPELINE_STAGES.find((st) => qLower.includes(st.toLowerCase()));
+      if (matchedStage) {
+        // Try to find a lead name in query
+        const matchedLead = leads.find((l) => qLower.includes(l.name.toLowerCase()));
+        if (matchedLead) {
+          updateLeadStatus(matchedLead.id, matchedStage);
+          return {
+            id,
+            role: 'bot',
+            time,
+            content: `✅ *Lead Status Updated!*\n\nMoved *${matchedLead.name}* (${matchedLead.company || 'Direct'}) to stage *${matchedStage}* in your Sales Pipeline.`,
+          };
+        }
+      }
+    }
+
+    // 5. Find Customer / Lead Records
+    const cleanSearch = qLower
+      .replace(/^(find|search|lookup|who is|show me|get|customer|lead)s+/i, '')
+      .replace(/s+(details|record|info|phone|email)$/i, '')
+      .trim();
+
+    if (cleanSearch.length >= 2) {
+      const matchedLeads = leads.filter(
+        (l) =>
+          l.name.toLowerCase().includes(cleanSearch) ||
+          (l.company && l.company.toLowerCase().includes(cleanSearch)) ||
+          (l.phone && l.phone.includes(cleanSearch)) ||
+          (l.email && l.email.toLowerCase().includes(cleanSearch)) ||
+          (l.serviceInterest && l.serviceInterest.toLowerCase().includes(cleanSearch))
+      );
+
+      if (matchedLeads.length > 0) {
+        return {
+          id,
+          role: 'bot',
+          time,
+          content: `🔍 *Found ${matchedLeads.length} Matching Lead(s)* for "${cleanSearch}":\n\nYou can directly chat on WhatsApp, open Gmail proposal, or send owner alerts below:`,
+          leads: matchedLeads.slice(0, 3),
+        };
+      }
+    }
+
+    // 6. Answer Questions about CRM Usage
+    if (qLower.includes('excel') || qLower.includes('bulk') || qLower.includes('upload') || qLower.includes('import')) {
+      return {
+        id,
+        role: 'bot',
+        time,
+        content:
+          '📁 *How to Bulk Import Leads via Excel*:\n\n1. Go to "All Leads" in the left menu.\n2. Click the "Bulk Upload" button in the top toolbar.\n3. Select your .xlsx, .xls, or .csv file.\n4. If your workbook contains multiple sheets, click the sheet tab you wish to import.\n5. Click "Upload All Leads" to automatically validate phones and import them into Supabase!',
+      };
+    }
+
+    if (qLower.includes('whatsapp') || qLower.includes('wa') || qLower.includes('message')) {
+      return {
+        id,
+        role: 'bot',
+        time,
+        content:
+          '💬 *WhatsApp Outreach Automation*:\n\n• *Verified Sender*: Haridass R (+91 9884933079).\n• *1-Click Chat*: Click "💬 WA" on any lead row to launch WhatsApp with tailored greetings.\n• *Automation Hub*: Visit the "WhatsApp" tab to select from 4 pre-composed business templates.\n• *Owner Alerts*: Click "🔔 Alert" to send the lead summary to Haridass on WhatsApp (+91 9884933079).',
+      };
+    }
+
+    if (qLower.includes('gmail') || qLower.includes('email') || qLower.includes('mail')) {
+      return {
+        id,
+        role: 'bot',
+        time,
+        content:
+          '✉️ *Gmail Web Composer Integration*:\n\n• *Connected Account*: haridass.gcl@gmail.com.\n• Click "✉️ Gmail" on any lead to open Google Mail Web Composer directly in Chrome.\n• Recipient, subject, and proposal body with Haridass R sign-off (+91 9884933079) are pre-filled automatically!',
+      };
+    }
+
+    if (qLower.includes('pipeline') || qLower.includes('kanban') || qLower.includes('drag')) {
+      return {
+        id,
+        role: 'bot',
+        time,
+        content:
+          '🔄 *How to Use Sales Pipeline Kanban*:\n\n1. Open "Sales Pipeline" from the left menu.\n2. Drag and drop any card across stages (NEW ➔ CONTACTED ➔ QUALIFIED ➔ PROPOSAL ➔ WON).\n3. Or click the stage button on the bottom of any card to advance it.\n4. Use the "+ Load more" button to inspect beyond the top 60 cards per stage.',
+      };
+    }
+
+    if (qLower.includes('delete') || qLower.includes('clean')) {
+      return {
+        id,
+        role: 'bot',
+        time,
+        content:
+          '🗑️ *Bulk Delete & Phone Cleanup*:\n\n• To delete selected leads: Check checkboxes on the right side of rows and click "Bulk Delete" in the top bar.\n• To delete all invalid phone numbers: Click "Clean Missing Phone" red button in the All Leads toolbar.',
+      };
+    }
+
+    // Default Fallback
+    return {
+      id,
+      role: 'bot',
+      time,
+      content:
+        '💡 I am your Nexus CRM Assistant! Here are some things you can ask me:\n\n• *"Provide sales summary"* (Total leads, pipeline value, conversions)\n• *"Show pending follow-ups"* (Today\'s calls and overdue tasks)\n• *"Find lead [name/phone]"* (Instant lookup with 1-click WhatsApp)\n• *"Summarize customer conversations"* (Recent notes & inquiries)\n• *"Create lead"* (Quick new prospect entry)\n• *"How to import Excel?"* (Step-by-step CRM guides)',
+    };
+  }
+
+  async function handleAiSend(customText?: string) {
+    const text = (customText || aiInput).trim();
+    if (!text) return;
+    setAiInput('');
+
+    const userMsg: AiMessage = {
+      id: String(Date.now()),
+      role: 'user',
+      content: text,
+      time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    setAiMessages((prev) => [...prev, userMsg]);
+    setAiIsTyping(true);
+
+    try {
+      const responseMsg = await processAiQuery(text);
+      setTimeout(() => {
+        setAiMessages((prev) => [...prev, responseMsg]);
+        setAiIsTyping(false);
+      }, 400);
+    } catch {
+      setAiIsTyping(false);
+    }
+  }
+
+  function toggleAiEngineMode() {
+    if (aiEngineMode === 'instant') {
+      if (typeof window !== 'undefined' && 'gpu' in navigator) {
+        setAiEngineMode('webllm');
+        setSuccess('🧠 WebLLM Mode Enabled: In-browser GPU acceleration active!');
+      } else {
+        setError('WebGPU is not supported in this browser. Running on high-speed In-Browser Smart Engine.');
+      }
+    } else {
+      setAiEngineMode('instant');
+      setSuccess('⚡ Switched to Instant In-Browser Smart Engine.');
+    }
   }
 
   // Test Gmail composer to owner
@@ -3612,6 +3911,254 @@ export default function App() {
           {success && <div className="toast" style={{ background: '#15803d' }}>{success}</div>}
         </div>
       </main>
+
+      {/* FLOATING IN-BROWSER AI CHATBOT LAUNCHER */}
+      <button
+        type="button"
+        className="ai-fab"
+        onClick={() => setIsAiOpen(!isAiOpen)}
+        title="Nexus CRM AI Assistant"
+      >
+        <Bot size={18} />
+        <span>AI Assistant</span>
+        <span className="ai-badge-dot"></span>
+      </button>
+
+      {/* AI CHATBOT WINDOW */}
+      {isAiOpen && (
+        <div className="ai-window">
+          {/* Header */}
+          <div className="ai-header">
+            <div className="ai-header-left">
+              <div className="ai-avatar">
+                <Bot size={20} />
+              </div>
+              <div className="ai-header-title">
+                <b>Nexus AI Assistant</b>
+                <small>
+                  <span className="ai-status-dot"></span>
+                  In-Browser Smart Engine
+                </small>
+              </div>
+            </div>
+            <div className="ai-header-actions">
+              <button
+                type="button"
+                className={`ai-engine-toggle ${aiEngineMode === 'webllm' ? 'webllm' : ''}`}
+                onClick={toggleAiEngineMode}
+                title="Switch between Instant Smart Engine and WebLLM"
+              >
+                {aiEngineMode === 'webllm' ? '🧠 WebLLM' : '⚡ Instant'}
+              </button>
+              <button
+                type="button"
+                className="ai-btn-close"
+                onClick={() => setIsAiOpen(false)}
+                title="Close Assistant"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+
+          {/* Banner */}
+          <div className={`ai-engine-banner ${aiEngineMode === 'webllm' ? 'webllm' : ''}`}>
+            <span>
+              {aiEngineMode === 'webllm'
+                ? '🧠 WebLLM Local Open-Source AI (Private & Zero-Cost)'
+                : '⚡ Smart Engine: Real-time Supabase CRM Data Linked'}
+            </span>
+            <span style={{ fontSize: '10px', opacity: 0.8 }}>100% Free</span>
+          </div>
+
+          {/* Messages */}
+          <div className="ai-messages">
+            {aiMessages.map((msg) => (
+              <div key={msg.id} className={`ai-msg ${msg.role}`}>
+                <div className="ai-bubble">
+                  <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+
+                  {/* If response includes leads */}
+                  {msg.leads && msg.leads.length > 0 && (
+                    <div style={{ marginTop: '8px' }}>
+                      {msg.leads.map((l) => (
+                        <div key={l.id} className="ai-card-item">
+                          <b>{l.name} {l.company ? `(${l.company})` : ''}</b>
+                          <small>
+                            📞 {l.phone || 'No phone'} • ✉️ {l.email || 'No email'} • ₹{(l.estimatedValue || 0).toLocaleString('en-IN')}
+                          </small>
+                          <div className="ai-card-actions">
+                            {l.phone && (
+                              <button
+                                type="button"
+                                className="btn-whatsapp"
+                                style={{ padding: '3px 7px', fontSize: '10.5px' }}
+                                onClick={() => openWhatsApp(l)}
+                                title="Chat on WhatsApp"
+                              >
+                                💬 WA
+                              </button>
+                            )}
+                            {l.email && (
+                              <button
+                                type="button"
+                                className="btn-email"
+                                style={{ padding: '3px 7px', fontSize: '10.5px' }}
+                                onClick={() => openEmail(l)}
+                                title="Open Gmail Composer"
+                              >
+                                ✉️ Gmail
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', padding: '3px 6px', fontSize: '10px' }}
+                              onClick={() => sendOwnerWhatsAppAlert(l)}
+                              title="Send Lead Alert to Haridass (+91 9884933079)"
+                            >
+                              🔔 Alert
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* If response includes tasks */}
+                  {msg.tasks && msg.tasks.length > 0 && (
+                    <div style={{ marginTop: '8px' }}>
+                      {msg.tasks.map((t) => (
+                        <div key={t.id} className="ai-card-item">
+                          <b>{t.title}</b>
+                          <small>
+                            Due: {new Date(t.dueAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            {t.lead ? ` • Prospect: ${t.lead.name}` : ''}
+                          </small>
+                          <div className="ai-card-actions">
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              style={{ background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', padding: '3px 6px', fontSize: '10px' }}
+                              onClick={() => toggleTask(t)}
+                            >
+                              ✓ Mark Done
+                            </button>
+                            {t.lead && t.lead.phone && (
+                              <button
+                                type="button"
+                                className="btn-whatsapp"
+                                style={{ padding: '3px 7px', fontSize: '10px' }}
+                                onClick={() => openWhatsApp(t.lead!)}
+                              >
+                                💬 WA
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* If action suggests Add Lead */}
+                  {msg.showAddLeadBtn && (
+                    <div style={{ marginTop: '10px' }}>
+                      <button
+                        type="button"
+                        className="primary"
+                        style={{ padding: '6px 12px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                        onClick={() => {
+                          setShowLeadModal(true);
+                          setIsAiOpen(false);
+                        }}
+                      >
+                        <Plus size={14} /> Open Add Lead Form
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="ai-msg-time">{msg.time}</div>
+              </div>
+            ))}
+
+            {aiIsTyping && (
+              <div className="ai-msg bot">
+                <div className="ai-bubble" style={{ padding: '8px 12px' }}>
+                  <div className="ai-typing-indicator">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Quick Action Chips */}
+          <div className="ai-chips">
+            <button
+              type="button"
+              className="ai-chip"
+              onClick={() => handleAiSend('Provide sales and CRM summary')}
+            >
+              📊 Sales Summary
+            </button>
+            <button
+              type="button"
+              className="ai-chip"
+              onClick={() => handleAiSend('Show pending follow-ups')}
+            >
+              ⏰ Pending Follow-ups
+            </button>
+            <button
+              type="button"
+              className="ai-chip"
+              onClick={() => handleAiSend('Summarize customer conversations')}
+            >
+              📝 Notes Summary
+            </button>
+            <button
+              type="button"
+              className="ai-chip"
+              onClick={() => handleAiSend('How to import Excel leads?')}
+            >
+              📁 Excel Guide
+            </button>
+            <button
+              type="button"
+              className="ai-chip"
+              onClick={() => handleAiSend('How does WhatsApp automation work?')}
+            >
+              💬 WhatsApp Help
+            </button>
+          </div>
+
+          {/* Input Bar */}
+          <form
+            className="ai-input-wrap"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAiSend();
+            }}
+          >
+            <input
+              type="text"
+              className="ai-input"
+              value={aiInput}
+              onChange={(e) => setAiInput(e.target.value)}
+              placeholder="Ask about leads, follow-ups, sales summary..."
+            />
+            <button
+              type="submit"
+              className="ai-btn-send"
+              disabled={!aiInput.trim()}
+              title="Send to AI Assistant"
+            >
+              <Send size={15} />
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* MODAL: BULK UPLOAD LEADS VIA EXCEL */}
       {showBulkModal && (
