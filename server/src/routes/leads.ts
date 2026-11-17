@@ -60,6 +60,68 @@ export function normalizeSource(val?: string) {
 }
 
 // -----------------------------------------------------------------------------
+// Phone Normalizer (Strips redundant 91 from 12-digit numbers, ensures 10-digit mobile)
+// -----------------------------------------------------------------------------
+export function normalizeLeadPhone(rawPhone?: string | null): string {
+  if (!rawPhone) return '';
+  const str = String(rawPhone).trim();
+  if (!str) return '';
+
+  const digits = str.replace(/[^0-9]/g, '');
+
+  // 1. If exactly 12 digits starting with 91 (e.g. 919884933079) -> return 10-digit mobile
+  if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
+    return digits.slice(2);
+  }
+
+  // 2. If exactly 11 digits starting with 0 (e.g. 09884933079) -> return 10-digit mobile
+  if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
+    return digits.slice(1);
+  }
+
+  // 3. If exactly 10 digits starting with 6-9
+  if (digits.length === 10 && /^[6-9]/.test(digits)) {
+    return digits;
+  }
+
+  // 4. Split by delimiters (/ , ; space -) to find valid mobile
+  const parts = str.split(/[\/,;&|\s-]+/).filter(Boolean);
+  for (const part of parts) {
+    const pDigits = part.replace(/[^0-9]/g, '');
+    if (pDigits.length === 10 && /^[6-9]/.test(pDigits)) {
+      return pDigits;
+    }
+    if (pDigits.length === 12 && pDigits.startsWith('91') && /^[6-9]/.test(pDigits.slice(2))) {
+      return pDigits.slice(2);
+    }
+    if (pDigits.length === 11 && pDigits.startsWith('0') && /^[6-9]/.test(pDigits.slice(1))) {
+      return pDigits.slice(1);
+    }
+  }
+
+  // 5. If concatenated number ending with 91 + 10-digit mobile (e.g. 04365247002919514177711)
+  const endWith91 = digits.match(/91([6-9]\d{9})$/);
+  if (endWith91 && endWith91[1]) {
+    return endWith91[1];
+  }
+
+  // 6. If concatenated number ending with 10-digit mobile
+  const endWithMob = digits.match(/([6-9]\d{9})$/);
+  if (endWithMob && endWithMob[1]) {
+    return endWithMob[1];
+  }
+
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return digits.slice(2);
+  }
+  if (digits.length === 10) {
+    return digits;
+  }
+
+  return str;
+}
+
+// -----------------------------------------------------------------------------
 // Lead Scoring Engine (Calculates 0 - 100 Score and Priority: HIGH / MEDIUM / LOW)
 // -----------------------------------------------------------------------------
 export function calculateLeadScore(lead: {
@@ -194,7 +256,7 @@ router.post('/public-inquiry', async (req, res) => {
       data: {
         name: String(name).trim(),
         company: company ? String(company).trim() : undefined,
-        phone: phone ? String(phone).trim() : undefined,
+        phone: phone ? normalizeLeadPhone(phone) : undefined,
         email: email && email.includes('@') ? String(email).trim() : undefined,
         city: city ? String(city).trim() : undefined,
         website: website ? String(website).trim() : undefined,
@@ -386,7 +448,8 @@ const handleImport = async (req: Request, res: Response) => {
     ).trim();
 
     const email = String(raw.email || raw.Email || raw['E-mail'] || raw['Mail ID'] || '').trim();
-    const phone = String(raw.phone || raw.Phone || raw['Mobile'] || raw['Contact Number'] || '').trim();
+    const rawPhone = String(raw.phone || raw.Phone || raw['Mobile'] || raw['Contact Number'] || '').trim();
+    const phone = normalizeLeadPhone(rawPhone);
     const company = String(raw.company || raw.Company || raw['Company Name'] || raw['Organization'] || raw['Business'] || '').trim();
 
     // Check duplicate
@@ -693,8 +756,13 @@ router.get('/', async (req, res) => {
     priorityCounts[p] = (priorityCounts[p] || 0) + g._count.id;
   });
 
+  const sanitizedItems = items.map((item) => ({
+    ...item,
+    phone: item.phone ? normalizeLeadPhone(item.phone) : item.phone,
+  }));
+
   res.json({
-    items,
+    items: sanitizedItems,
     total,
     page,
     limit,
@@ -760,6 +828,7 @@ router.post('/', async (req, res) => {
   if (!p.success) return res.status(400).json({ error: p.error.flatten() });
 
   const d: any = { ...p.data, createdById: req.user!.id };
+  if (d.phone) d.phone = normalizeLeadPhone(d.phone);
   if (d.email === '') delete d.email;
 
   // Auto-calculate score & priority if not manually specified
@@ -802,9 +871,11 @@ router.patch('/:id', async (req, res) => {
     const existing = await prisma.lead.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: 'Lead not found' });
 
-    const merged = { ...existing, ...p.data };
-    let finalPriority = p.data.priority;
-    let finalScore = p.data.score;
+    const updateData: any = { ...p.data };
+    if (updateData.phone) updateData.phone = normalizeLeadPhone(updateData.phone);
+    const merged = { ...existing, ...updateData };
+    let finalPriority = updateData.priority;
+    let finalScore = updateData.score;
 
     if (!finalPriority) {
       const calc = calculateLeadScore({
@@ -850,11 +921,30 @@ router.post('/cleanup', async (req, res) => {
       })
       .map((x) => x.id);
 
+    // Sanitize phone numbers of all valid leads (strip 91 from 12-digit numbers)
+    const leadsToSanitize = await prisma.lead.findMany({
+      where: { id: { notIn: invalidIds }, phone: { not: null } },
+      select: { id: true, phone: true },
+    });
+    let sanitizedCount = 0;
+    for (const l of leadsToSanitize) {
+      if (!l.phone) continue;
+      const normalized = normalizeLeadPhone(l.phone);
+      if (normalized && normalized !== l.phone) {
+        await prisma.lead.update({
+          where: { id: l.id },
+          data: { phone: normalized },
+        });
+        sanitizedCount++;
+      }
+    }
+
     if (invalidIds.length === 0) {
       return res.json({
         success: true,
-        message: 'All leads in CRM have valid phone numbers. No invalid leads found.',
+        message: `All leads have valid phone numbers. Normalized ${sanitizedCount} phone numbers to clean 10-digit mobile numbers.`,
         deletedCount: 0,
+        sanitizedCount,
       });
     }
 
@@ -864,12 +954,49 @@ router.post('/cleanup', async (req, res) => {
 
     res.json({
       success: true,
-      message: `Cleaned up ${delResult.count} leads with missing/invalid phone numbers. Leads with valid phone numbers (including Low Priority) are completely safe.`,
+      message: `Cleaned up ${delResult.count} leads with missing/invalid phone numbers. Normalized ${sanitizedCount} phone numbers to clean 10-digit mobile numbers.`,
       deletedCount: delResult.count,
+      sanitizedCount,
     });
   } catch (err: any) {
     console.error('Error during leads cleanup:', err);
     res.status(500).json({ error: 'Failed to clean up leads', details: err.message });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// POST /sanitize-phones - Clean and normalize all phone numbers in the database
+// Strips redundant country code 91 from 12-digit numbers to store clean 10-digit mobile numbers
+// -----------------------------------------------------------------------------
+router.post('/sanitize-phones', async (req, res) => {
+  try {
+    const leads = await prisma.lead.findMany({
+      where: { phone: { not: null } },
+      select: { id: true, phone: true },
+    });
+
+    let updatedCount = 0;
+    for (const lead of leads) {
+      if (!lead.phone) continue;
+      const normalized = normalizeLeadPhone(lead.phone);
+      if (normalized && normalized !== lead.phone) {
+        await prisma.lead.update({
+          where: { id: lead.id },
+          data: { phone: normalized },
+        });
+        updatedCount++;
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `Sanitized ${updatedCount} leads to clean 10-digit mobile numbers.`,
+      updatedCount,
+      totalChecked: leads.length,
+    });
+  } catch (err: any) {
+    console.error('Error sanitizing phones:', err);
+    res.status(500).json({ error: 'Failed to sanitize phones', details: err.message });
   }
 });
 

@@ -324,6 +324,9 @@ export default function App() {
       if (d.stageCounts) setStageCounts(d.stageCounts);
       if (d.priorityCounts) setPriorityCounts(d.priorityCounts);
       if (d.totalPipelineValue !== undefined) setTotalPipelineValue(Number(d.totalPipelineValue));
+      if (d.items && d.items.length > 0) {
+        sanitizeDatabasePhones();
+      }
     } catch {
       setError('Cannot connect to CRM API. Check backend connection.');
     }
@@ -634,6 +637,9 @@ export default function App() {
   async function handleAddLead(e: React.FormEvent) {
     e.preventDefault();
     const payload: any = { ...leadForm };
+    if (payload.phone) {
+      payload.phone = formatDisplayPhone(payload.phone);
+    }
     if (payload.estimatedValue) {
       payload.estimatedValue = Number(payload.estimatedValue);
     } else {
@@ -742,6 +748,19 @@ export default function App() {
     }
   }
 
+  // Background sanitization for database phone numbers (strips redundant 91 from 12-digit numbers)
+  async function sanitizeDatabasePhones() {
+    if (!token) return;
+    try {
+      await fetch(`${API}/crm/leads/sanitize-phones`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+    } catch {
+      // background silent run
+    }
+  }
+
   const WA_TEMPLATES = {
     INTRO: {
       name: '👋 Welcome & Introduction',
@@ -775,49 +794,125 @@ export default function App() {
     },
   };
 
+  // Helper to format and strip redundant country code 91 from 12-digit phone numbers
+  // Always returns a clean 10-digit mobile number for display across CRM tables and cards
+  function formatDisplayPhone(rawPhone?: string | null): string {
+    if (!rawPhone) return '';
+    const str = String(rawPhone).trim();
+    if (!str) return '';
+
+    const digits = str.replace(/[^0-9]/g, '');
+
+    // 1. If exactly 12 digits starting with 91 (e.g. 919884933079) -> strip 91, return 10-digit mobile
+    if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
+      return digits.slice(2);
+    }
+
+    // 2. If exactly 11 digits starting with 0 (e.g. 09884933079) -> strip 0, return 10-digit mobile
+    if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
+      return digits.slice(1);
+    }
+
+    // 3. If exactly 10 digits starting with 6-9
+    if (digits.length === 10 && /^[6-9]/.test(digits)) {
+      return digits;
+    }
+
+    // 4. Split by delimiters (/ , ; space -) to find valid mobile
+    const parts = str.split(/[\/,;&|\s-]+/).filter(Boolean);
+    for (const part of parts) {
+      const pDigits = part.replace(/[^0-9]/g, '');
+      if (pDigits.length === 10 && /^[6-9]/.test(pDigits)) {
+        return pDigits;
+      }
+      if (pDigits.length === 12 && pDigits.startsWith('91') && /^[6-9]/.test(pDigits.slice(2))) {
+        return pDigits.slice(2);
+      }
+      if (pDigits.length === 11 && pDigits.startsWith('0') && /^[6-9]/.test(pDigits.slice(1))) {
+        return pDigits.slice(1);
+      }
+    }
+
+    // 5. If concatenated number ending with 91 + 10-digit mobile (e.g. 04365247002919514177711)
+    const endWith91 = digits.match(/91([6-9]\d{9})$/);
+    if (endWith91 && endWith91[1]) {
+      return endWith91[1];
+    }
+
+    // 6. If concatenated number ending with 10-digit mobile
+    const endWithMob = digits.match(/([6-9]\d{9})$/);
+    if (endWithMob && endWithMob[1]) {
+      return endWithMob[1];
+    }
+
+    // 7. General fallback
+    if (digits.length === 12 && digits.startsWith('91')) {
+      return digits.slice(2);
+    }
+    if (digits.length === 10) {
+      return digits;
+    }
+
+    return str;
+  }
+
   // Helper to extract a valid 10-digit Indian mobile number from any phone format
-  // Handles multiple numbers, landlines, e.g. "04365-247002 / 9514177711", "+91 9884933079"
+  // Handles multiple numbers, landlines, e.g. "04365-247002 / 9514177711", "04365247002919514177711", "+91 9884933079"
   function extractValidWhatsAppPhone(rawPhone?: string | null): string | null {
     if (!rawPhone) return null;
     const str = String(rawPhone).trim();
     if (!str) return null;
 
-    // 1. Direct regex match for standard Indian mobile: 10 digits starting with 6-9
-    // optionally prefixed with +91, 91, or 0
-    const mobileRegex = /(?:(?:\+91|91|0)[\s-]*)?([6-9]\d{9})\b/;
-    const match = str.match(mobileRegex);
-    if (match && match[1]) {
-      return `91${match[1]}`;
+    const digits = str.replace(/[^0-9]/g, '');
+
+    // 1. If exactly 12 digits starting with 91
+    if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
+      return digits;
     }
 
-    // 2. Delimiter split: /, ,, ;, &, |, or whitespace
-    const parts = str.split(/[\/,;&|\s]+/);
+    // 2. If exactly 11 digits starting with 0
+    if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
+      return `91${digits.slice(1)}`;
+    }
+
+    // 3. If exactly 10 digits starting with 6-9
+    if (digits.length === 10 && /^[6-9]/.test(digits)) {
+      return `91${digits}`;
+    }
+
+    // 4. Split by delimiters (/ , ; space -)
+    const parts = str.split(/[\/,;&|\s-]+/).filter(Boolean);
     for (const part of parts) {
-      const digits = part.replace(/[^0-9]/g, '');
-      if (digits.length === 10 && /^[6-9]/.test(digits)) {
-        return `91${digits}`;
+      const pDigits = part.replace(/[^0-9]/g, '');
+      if (pDigits.length === 10 && /^[6-9]/.test(pDigits)) {
+        return `91${pDigits}`;
       }
-      if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
-        return `91${digits.slice(1)}`;
+      if (pDigits.length === 12 && pDigits.startsWith('91') && /^[6-9]/.test(pDigits.slice(2))) {
+        return pDigits;
       }
-      if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
-        return digits;
+      if (pDigits.length === 11 && pDigits.startsWith('0') && /^[6-9]/.test(pDigits.slice(1))) {
+        return `91${pDigits.slice(1)}`;
       }
     }
 
-    // 3. Fallback: Search anywhere in cleaned digits for a 10-digit mobile starting with 6-9
-    const allDigits = str.replace(/[^0-9]/g, '');
-    const subMatch = allDigits.match(/([6-9]\d{9})/);
-    if (subMatch && subMatch[1]) {
-      return `91${subMatch[1]}`;
+    // 5. If concatenated number ending with 91 + 10-digit mobile (e.g. 04365247002919514177711)
+    const endWith91 = digits.match(/91([6-9]\d{9})$/);
+    if (endWith91 && endWith91[1]) {
+      return `91${endWith91[1]}`;
     }
 
-    // 4. If allDigits is exactly 10 digits or 12 digits starting with 91
-    if (allDigits.length === 10) {
-      return `91${allDigits}`;
+    // 6. If concatenated number ending with 10-digit mobile
+    const endWithMob = digits.match(/([6-9]\d{9})$/);
+    if (endWithMob && endWithMob[1]) {
+      return `91${endWithMob[1]}`;
     }
-    if (allDigits.length === 12 && allDigits.startsWith('91')) {
-      return allDigits;
+
+    // 7. Fallback
+    if (digits.length === 10) {
+      return `91${digits}`;
+    }
+    if (digits.length === 12 && digits.startsWith('91')) {
+      return digits;
     }
 
     return null;
@@ -1453,7 +1548,7 @@ export default function App() {
         doc.text(`Company: ${quote.companyName}`, 18, 64);
       }
       if (quote.phone) {
-        doc.text(`Phone: ${quote.phone}`, 18, 70);
+        doc.text(`Phone: ${formatDisplayPhone(quote.phone)}`, 18, 70);
       }
       if (quote.email) {
         doc.text(`Email: ${quote.email}`, 18, 75);
@@ -2430,7 +2525,7 @@ export default function App() {
                               <div key={l.id} className="ai-card-item">
                                 <b>{l.name} {l.company ? `(${l.company})` : ''}</b>
                                 <small>
-                                  📞 {l.phone || 'No phone'} • ✉️ {l.email || 'No email'} • ₹{Number(l.estimatedValue || 0).toLocaleString('en-IN')}
+                                  📞 {formatDisplayPhone(l.phone) || 'No phone'} • ✉️ {l.email || 'No email'} • ₹{Number(l.estimatedValue || 0).toLocaleString('en-IN')}
                                 </small>
                                 <div className="ai-card-actions">
                                   {l.phone && (
@@ -2655,8 +2750,8 @@ export default function App() {
                           </td>
                           <td>
                             {l.phone ? (
-                              <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#15803d', background: '#dcfce7', border: '1px solid #bbf7d0', padding: '3px 7px', borderRadius: '4px', fontSize: '11px', display: 'inline-block', whiteSpace: 'nowrap' }}>
-                                📞 {l.phone}
+                              <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#15803d', background: '#dcfce7', border: '1px solid #bbf7d0', padding: '3px 7px', borderRadius: '4px', fontSize: '11px', display: 'inline-block', whiteSpace: 'nowrap' }} title={`Phone: ${l.phone}`}>
+                                📞 {formatDisplayPhone(l.phone)}
                               </span>
                             ) : (
                               <span style={{ color: '#94a3b8', fontSize: '11px' }}>—</span>
@@ -3080,7 +3175,7 @@ export default function App() {
                                   }}
                                   title={`Phone: ${l.phone}`}
                                 >
-                                  📞 {l.phone}
+                                  📞 {formatDisplayPhone(l.phone)}
                                 </span>
                               </div>
                             ) : (
@@ -3432,8 +3527,8 @@ export default function App() {
                           )}
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', margin: '4px 0 6px', fontSize: '11px' }}>
                             {lead.phone ? (
-                              <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#15803d' }}>
-                                📞 {lead.phone}
+                              <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#15803d' }} title={`Phone: ${lead.phone}`}>
+                                📞 {formatDisplayPhone(lead.phone)}
                               </span>
                             ) : null}
                             {lead.email ? (
@@ -3582,7 +3677,7 @@ export default function App() {
                         </td>
                         <td>{c.company || '—'}</td>
                         <td>
-                          <div>{c.phone || '—'}</div>
+                          <div>{formatDisplayPhone(c.phone) || '—'}</div>
                           <small>{c.email || '—'}</small>
                           <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
                             {c.phone && (
@@ -3679,7 +3774,7 @@ export default function App() {
                         {task.lead && (
                           <div style={{ marginTop: '6px' }}>
                             <small style={{ color: '#2563eb', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                              Prospect: {task.lead.name}{task.lead.phone ? ` • 📞 ${task.lead.phone}` : ''}{task.lead.email ? ` • ✉️ ${task.lead.email}` : ''}
+                              Prospect: {task.lead.name}{task.lead.phone ? ` • 📞 ${formatDisplayPhone(task.lead.phone)}` : ''}{task.lead.email ? ` • ✉️ ${task.lead.email}` : ''}
                             </small>
                             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                               {task.lead.phone && (
@@ -4381,7 +4476,7 @@ export default function App() {
                             <td>{lead.company || '—'}</td>
                             <td>
                               {lead.phone ? (
-                                <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{lead.phone}</span>
+                                <span style={{ fontFamily: 'monospace', fontWeight: 600 }} title={`Phone: ${lead.phone}`}>{formatDisplayPhone(lead.phone)}</span>
                               ) : (
                                 <span style={{ color: '#94a3b8' }}>No phone</span>
                               )}
@@ -4578,7 +4673,7 @@ export default function App() {
                         <div key={l.id} className="ai-card-item">
                           <b>{l.name} {l.company ? `(${l.company})` : ''}</b>
                           <small>
-                            📞 {l.phone || 'No phone'} • ✉️ {l.email || 'No email'} • ₹{(l.estimatedValue || 0).toLocaleString('en-IN')}
+                            📞 {formatDisplayPhone(l.phone) || 'No phone'} • ✉️ {l.email || 'No email'} • ₹{(l.estimatedValue || 0).toLocaleString('en-IN')}
                           </small>
                           <div className="ai-card-actions">
                             {l.phone && (
@@ -5035,7 +5130,7 @@ export default function App() {
                             <b>{row.name || '—'}</b>
                           </td>
                           <td>{row.company || '—'}</td>
-                          <td>{row.phone || '—'}</td>
+                          <td>{formatDisplayPhone(row.phone) || '—'}</td>
                           <td>{row.email || '—'}</td>
                           <td>{row.division}</td>
                           <td>
@@ -5758,7 +5853,7 @@ export default function App() {
                   )}
                   {quotePreview.phone && (
                     <p>
-                      Phone: <b>{quotePreview.phone}</b>
+                      Phone: <b>{formatDisplayPhone(quotePreview.phone)}</b>
                     </p>
                   )}
                   {quotePreview.email && (
