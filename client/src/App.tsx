@@ -746,32 +746,32 @@ export default function App() {
     INTRO: {
       name: '👋 Welcome & Introduction',
       getText: (lead: { name: string; serviceInterest?: string | null }) =>
-        `Hello ${lead.name}, this is Haridass from Nexus Creative Solutions (WhatsApp: +91 9884933079).\n\nWe received your inquiry regarding ${lead.serviceInterest || 'our digital and creative solutions'}. We help businesses scale with custom web development, billing POS software, and digital infrastructure.\n\nCould we connect for a brief 10-minute discovery call today?\n\nBest regards,\nHaridass R\nFounder, Nexus Creative Solutions\nPhone/WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: https://nexus-creative-crm.vercel.app`,
+        `Hello ${lead.name}, this is Haridass from Nexus Creative Solutions (WhatsApp: +91 9884933079).\n\nWe received your inquiry regarding ${lead.serviceInterest || 'our digital and creative solutions'}. We help businesses scale with custom web development, billing POS software, and digital infrastructure.\n\nCould we connect for a brief 10-minute discovery call today?\n\nBest regards,\nHaridass R\nFounder, Nexus Creative Solutions\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: www.nexuscreative.site`,
     },
     PROPOSAL: {
       name: '📋 Proposal & Demo Booking',
       getText: (lead: { name: string; company?: string | null; serviceInterest?: string | null }) =>
-        `Hello ${lead.name}, thank you for your interest in Nexus Creative Solutions.\n\nWe have prepared a customized solution roadmap for ${lead.company || lead.name} covering ${lead.serviceInterest || 'our digital services'}.\n\nWhen would be a good time to review the proposal and quotation?\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nWhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com`,
+        `Hello ${lead.name}, thank you for your interest in Nexus Creative Solutions.\n\nWe have prepared a customized solution roadmap for ${lead.company || lead.name} covering ${lead.serviceInterest || 'our digital services'}.\n\nWhen would be a good time to review the proposal and quotation?\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: www.nexuscreative.site`,
     },
     FOLLOWUP: {
       name: '⏰ Follow-up & Reminder',
       getText: (lead: { name: string; serviceInterest?: string | null }) =>
-        `Hi ${lead.name}, following up from Nexus Creative regarding your requirements for ${lead.serviceInterest || 'your project'}.\n\nWe have scheduled your project consultation. Please let us know if you have any questions or when we can get started.\n\nBest regards,\nHaridass R (Nexus Creative)\nWhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com`,
+        `Hi ${lead.name}, following up from Nexus Creative regarding your requirements for ${lead.serviceInterest || 'your project'}.\n\nWe have scheduled your project consultation. Please let us know if you have any questions or when we can get started.\n\nBest regards,\nHaridass R (Nexus Creative)\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: www.nexuscreative.site`,
     },
     OFFER: {
       name: '🔥 Special Priority Offer',
       getText: (lead: { name: string; company?: string | null; serviceInterest?: string | null }) =>
-        `Exclusive update for ${lead.company || lead.name}!\n\nNexus Creative Solutions is currently offering priority onboarding and complimentary cloud deployment for ${lead.serviceInterest || 'our software & web packages'}.\n\nReply here on WhatsApp (+91 9884933079) or call to reserve your slot!\n\nHaridass R\nNexus Creative Solutions`,
+        `Exclusive update for ${lead.company || lead.name}!\n\nNexus Creative Solutions is currently offering priority onboarding and complimentary cloud deployment for ${lead.serviceInterest || 'our software & web packages'}.\n\nReply here on WhatsApp (+91 9884933079) or call to reserve your slot!\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: www.nexuscreative.site`,
     },
     ORDER: {
       name: '📦 New Order & Proposal Confirmation',
       getText: (lead: { name: string; company?: string | null; serviceInterest?: string | null }) =>
-        `Vanakkam ${lead.name}, this is Haridass from Nexus Creative Solutions (WhatsApp: +91 9884933079).\n\nThank you for choosing Nexus Creative! We have prepared the official work order & proposal for ${lead.company || lead.name} regarding ${lead.serviceInterest || 'Custom Web & Software Development'}.\n\nEstimated Deal Value: ₹${Number((lead as any).estimatedValue || 75000).toLocaleString('en-IN')}\n\nOur technical team is ready to begin development. Please confirm your approval or reply with any adjustments to initiate onboarding!\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: https://nexus-creative-crm.vercel.app`,
+        `Vanakkam ${lead.name}, this is Haridass from Nexus Creative Solutions (WhatsApp: +91 9884933079).\n\nThank you for choosing Nexus Creative! We have prepared the official work order & proposal for ${lead.company || lead.name} regarding ${lead.serviceInterest || 'Custom Web & Software Development'}.\n\nEstimated Deal Value: ₹${Number((lead as any).estimatedValue || 75000).toLocaleString('en-IN')}\n\nOur technical team is ready to begin development. Please confirm your approval or reply with any adjustments to initiate onboarding!\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: www.nexuscreative.site`,
     },
     FOLLOWUP_ORDER: {
       name: '🎯 Follow-up for New Order',
       getText: (lead: { name: string; company?: string | null; serviceInterest?: string | null }) =>
-        `Hello ${lead.name}, this is Haridass following up from Nexus Creative (+91 9884933079).\n\nChecking in regarding your requirement for ${lead.serviceInterest || 'our software & web solutions'}. We have reserved a dedicated development slot for ${lead.company || lead.name} this month.\n\nCould we connect today to finalize the order details?\n\nBest regards,\nHaridass R\nWhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com`,
+        `Hello ${lead.name}, this is Haridass following up from Nexus Creative (+91 9884933079).\n\nChecking in regarding your requirement for ${lead.serviceInterest || 'our software & web solutions'}. We have reserved a dedicated development slot for ${lead.company || lead.name} this month.\n\nCould we connect today to finalize the order details?\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: www.nexuscreative.site`,
     },
   };
 
@@ -856,7 +856,7 @@ export default function App() {
     const subject = customSubject || `Nexus Creative - Solution Proposal for ${lead.company || lead.name}`;
     const body =
       customBody ||
-      `Dear ${lead.name},\n\nThank you for connecting with Nexus Creative Solutions. We are excited about the opportunity to partner with ${lead.company || 'your organization'} regarding ${service}.\n\nWe provide tailored solutions including:\n• Custom Web Applications & Enterprise Software\n• Cloud Hosting & Architecture\n• Billing SaaS & POS Solutions\n• Digital Growth & IT Infrastructure\n\nCould we schedule a brief 15-minute consultation this week to walk you through our portfolio and provide a tailored quotation?\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: https://nexus-creative-crm.vercel.app`;
+      `Dear ${lead.name},\n\nThank you for connecting with Nexus Creative Solutions. We are excited about the opportunity to partner with ${lead.company || 'your organization'} regarding ${service}.\n\nWe provide tailored solutions including:\n• Custom Web Applications & Enterprise Software\n• Cloud Hosting & Architecture\n• Billing SaaS & POS Solutions\n• Digital Growth & IT Infrastructure\n\nCould we schedule a brief 15-minute consultation this week to walk you through our portfolio and provide a tailored quotation?\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: www.nexuscreative.site`;
 
     const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(lead.email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}&tf=1`;
     window.open(gmailUrl, '_blank');
@@ -866,7 +866,7 @@ export default function App() {
   // Instant WhatsApp Lead Alert to Owner (+91 9884933079)
   function sendOwnerWhatsAppAlert(lead: Lead | { name: string; phone?: string | null; email?: string | null; company?: string | null; serviceInterest?: string | null; estimatedValue?: number | null; dealValue?: number | null; priority?: string | null; city?: string | null }) {
     const val = (lead as any).estimatedValue || (lead as any).dealValue || 0;
-    const text = `🚨 *NEXUS CRM - LEAD ALERT*\n━━━━━━━━━━━━━━━━━━\n👤 *Lead*: ${lead.name}\n🏢 *Company*: ${lead.company || 'N/A'}\n📞 *Phone*: ${lead.phone || 'N/A'}\n✉️ *Email*: ${lead.email || 'N/A'}\n💼 *Service*: ${lead.serviceInterest || 'N/A'}\n💰 *Value*: ₹${Number(val).toLocaleString('en-IN')}\n⚡ *Priority*: ${lead.priority || 'NORMAL'}\n📍 *City*: ${lead.city || 'Tamil Nadu'}\n━━━━━━━━━━━━━━━━━━\n👉 Nexus Creative CRM | Haridass R (+91 9884933079)`;
+    const text = `🚨 *NEXUS CRM - LEAD ALERT*\n━━━━━━━━━━━━━━━━━━\n👤 *Lead*: ${lead.name}\n🏢 *Company*: ${lead.company || 'N/A'}\n📞 *Phone*: ${lead.phone || 'N/A'}\n✉️ *Email*: ${lead.email || 'N/A'}\n💼 *Service*: ${lead.serviceInterest || 'N/A'}\n💰 *Value*: ₹${Number(val).toLocaleString('en-IN')}\n⚡ *Priority*: ${lead.priority || 'NORMAL'}\n📍 *City*: ${lead.city || 'Tamil Nadu'}\n━━━━━━━━━━━━━━━━━━\n👉 Nexus Creative CRM | Haridass R (+91 9884933079)\n🌐 Website: www.nexuscreative.site`;
     window.open(`https://wa.me/919884933079?text=${encodeURIComponent(text)}`, '_blank');
     setSuccess(`🔔 Opened WhatsApp alert for Haridass (+91 9884933079)`);
   }
@@ -875,7 +875,7 @@ export default function App() {
   function sendOwnerEmailAlert(lead: Lead | { name: string; phone?: string | null; email?: string | null; company?: string | null; serviceInterest?: string | null; estimatedValue?: number | null; dealValue?: number | null; priority?: string | null; city?: string | null }) {
     const val = (lead as any).estimatedValue || (lead as any).dealValue || 0;
     const subject = `[Lead Alert] ${lead.priority === 'HIGH' ? '🔥 HIGH PRIORITY: ' : ''}${lead.name} - ${lead.company || 'Direct Inquiry'}`;
-    const body = `Nexus CRM Lead Alert:\n\nLead Name: ${lead.name}\nCompany: ${lead.company || 'N/A'}\nPhone: ${lead.phone || 'N/A'}\nEmail: ${lead.email || 'N/A'}\nService Interest: ${lead.serviceInterest || 'N/A'}\nEstimated Value: ₹${Number(val).toLocaleString('en-IN')}\nPriority: ${lead.priority || 'NORMAL'}\nCity: ${lead.city || 'Tamil Nadu'}\n\nNexus Creative Solutions CRM System`;
+    const body = `Nexus CRM Lead Alert:\n\nLead Name: ${lead.name}\nCompany: ${lead.company || 'N/A'}\nPhone: ${lead.phone || 'N/A'}\nEmail: ${lead.email || 'N/A'}\nService Interest: ${lead.serviceInterest || 'N/A'}\nEstimated Value: ₹${Number(val).toLocaleString('en-IN')}\nPriority: ${lead.priority || 'NORMAL'}\nCity: ${lead.city || 'Tamil Nadu'}\n\nNexus Creative Solutions\nWebsite: www.nexuscreative.site`;
     const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=haridass.gcl@gmail.com&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}&tf=1`;
     window.open(gmailUrl, '_blank');
     setSuccess(`✉️ Opened Gmail alert composer for haridass.gcl@gmail.com`);
@@ -883,7 +883,7 @@ export default function App() {
 
   // Test WhatsApp alert to owner
   function testOwnerWhatsApp() {
-    const msg = `✅ *Nexus Creative CRM WhatsApp Automation Active*\n\nVerified Sender: +91 9884933079\nOwner: Haridass R\nSystem: Nexus Creative CRM\nStatus: Online & Ready for Lead Routing`;
+    const msg = `✅ *Nexus Creative CRM WhatsApp Automation Active*\n\nVerified Sender: +91 9884933079\nOwner: Haridass R\nWebsite: www.nexuscreative.site\nSystem: Nexus Creative CRM\nStatus: Online & Ready for Lead Routing`;
     window.open(`https://wa.me/919884933079?text=${encodeURIComponent(msg)}`, '_blank');
     setSuccess(`📱 Opened test WhatsApp alert for +91 9884933079`);
   }
@@ -1259,7 +1259,7 @@ export default function App() {
     // Test Gmail composer to owner
   function testOwnerGmail() {
     const subject = `Nexus Creative CRM - Gmail Automation Verified`;
-    const body = `Hi Haridass,\n\nYour Gmail automation is actively connected for haridass.gcl@gmail.com in Nexus Creative CRM.\n\nConnected WhatsApp Sender: +91 9884933079\nOwner: Haridass R\nCRM Status: Online`;
+    const body = `Hi Haridass,\n\nYour Gmail automation is actively connected for haridass.gcl@gmail.com in Nexus Creative CRM.\n\nConnected WhatsApp Sender: +91 9884933079\nOwner: Haridass R\nWebsite: www.nexuscreative.site\nCRM Status: Online`;
     const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=haridass.gcl@gmail.com&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}&tf=1`;
     window.open(gmailUrl, '_blank');
     setSuccess(`✉️ Opened Gmail test composer for haridass.gcl@gmail.com`);
@@ -1646,7 +1646,7 @@ export default function App() {
       doc.line(14, 282, 196, 282);
       doc.setFontSize(7.5);
       doc.setTextColor(148, 163, 184);
-      doc.text('Nexus Creative Solutions | info@nexuscreative.site | Chennai, Tamil Nadu, India', 105, 287, { align: 'center' });
+      doc.text('Nexus Creative Solutions | info@nexuscreative.site | www.nexuscreative.site | Chennai, Tamil Nadu, India', 105, 287, { align: 'center' });
 
       // Save the document!
       const fileName = `Nexus_Quotation_${quote.quoteNo || 'QT'}.pdf`;
@@ -5623,7 +5623,7 @@ export default function App() {
                     Billing SaaS
                   </p>
                   <p style={{ marginTop: '4px' }}>
-                    GSTIN: 33AAAAA0000A1Z5 | Chennai, Tamil Nadu
+                    GSTIN: 33AAAAA0000A1Z5 | Chennai, Tamil Nadu | Website: www.nexuscreative.site
                   </p>
                 </div>
                 <div className="quote-badge">
@@ -5829,7 +5829,7 @@ export default function App() {
                 <div className="quote-sign-right">
                   <small>For NEXUS CREATIVE SOLUTIONS</small>
                   <b>[ Haridass R ]</b>
-                  <small>Managing Director / Authorized Signatory</small>
+                  <small>Managing Director / Authorized Signatory • www.nexuscreative.site</small>
                 </div>
               </div>
             </div>
