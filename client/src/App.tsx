@@ -39,6 +39,7 @@ import {
   Database,
   Printer,
   CheckSquare,
+  Zap,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -114,7 +115,7 @@ type Task = {
   dueAt: string;
   completedAt?: string;
   leadId?: string;
-  lead?: { id: string; name: string; phone?: string };
+  lead?: { id: string; name: string; phone?: string; email?: string };
   createdAt: string;
 };
 
@@ -225,6 +226,8 @@ export default function App() {
     gstin: '',
     notes: '',
   });
+
+  const [waTemplate, setWaTemplate] = useState<'INTRO' | 'PROPOSAL' | 'FOLLOWUP' | 'OFFER'>('INTRO');
 
   const [taskForm, setTaskForm] = useState({
     title: '',
@@ -696,29 +699,98 @@ export default function App() {
     }
   }
 
-  // WhatsApp Click-to-Chat
-  function openWhatsApp(lead: Lead) {
+  const WA_TEMPLATES = {
+    INTRO: {
+      name: '👋 Welcome & Introduction',
+      getText: (lead: { name: string; serviceInterest?: string | null }) =>
+        `Hello ${lead.name}, this is Haridass from Nexus Creative Solutions (WhatsApp: +91 9884933079).\n\nWe received your inquiry regarding ${lead.serviceInterest || 'our digital and creative solutions'}. We help businesses scale with custom web development, billing POS software, and digital infrastructure.\n\nCould we connect for a brief 10-minute discovery call today?\n\nBest regards,\nHaridass R\nFounder, Nexus Creative Solutions\nPhone/WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: https://nexus-creative-crm.vercel.app`,
+    },
+    PROPOSAL: {
+      name: '📋 Proposal & Demo Booking',
+      getText: (lead: { name: string; company?: string | null; serviceInterest?: string | null }) =>
+        `Hello ${lead.name}, thank you for your interest in Nexus Creative Solutions.\n\nWe have prepared a customized solution roadmap for ${lead.company || lead.name} covering ${lead.serviceInterest || 'our digital services'}.\n\nWhen would be a good time to review the proposal and quotation?\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nWhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com`,
+    },
+    FOLLOWUP: {
+      name: '⏰ Follow-up & Reminder',
+      getText: (lead: { name: string; serviceInterest?: string | null }) =>
+        `Hi ${lead.name}, following up from Nexus Creative regarding your requirements for ${lead.serviceInterest || 'your project'}.\n\nWe have scheduled your project consultation. Please let us know if you have any questions or when we can get started.\n\nBest regards,\nHaridass R (Nexus Creative)\nWhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com`,
+    },
+    OFFER: {
+      name: '🔥 Special Priority Offer',
+      getText: (lead: { name: string; company?: string | null; serviceInterest?: string | null }) =>
+        `Exclusive update for ${lead.company || lead.name}!\n\nNexus Creative Solutions is currently offering priority onboarding and complimentary cloud deployment for ${lead.serviceInterest || 'our software & web packages'}.\n\nReply here on WhatsApp (+91 9884933079) or call to reserve your slot!\n\nHaridass R\nNexus Creative Solutions`,
+    },
+  };
+
+  // WhatsApp Click-to-Chat & Outreach Automation
+  function openWhatsApp(lead: { name: string; phone?: string | null; company?: string | null; serviceInterest?: string | null; priority?: string | null }, templateKey?: 'INTRO' | 'PROPOSAL' | 'FOLLOWUP' | 'OFFER') {
     if (!lead.phone) {
       setError('Lead has no phone number recorded.');
       return;
     }
     const cleanPhone = lead.phone.replace(/[^0-9]/g, '');
-    const service = lead.serviceInterest || 'our digital and creative solutions';
-    const text = `Hello ${lead.name}, this is Haridass from Nexus Creative. I am reaching out regarding your inquiry for ${service}. Let us know when would be a good time to connect!`;
-    const fullPhone = cleanPhone.startsWith('91') ? cleanPhone : `91${cleanPhone}`;
+    let fullPhone = cleanPhone;
+    if (cleanPhone.length === 10) {
+      fullPhone = `91${cleanPhone}`;
+    } else if (cleanPhone.startsWith('0') && cleanPhone.length === 11) {
+      fullPhone = `91${cleanPhone.slice(1)}`;
+    }
+    const key = templateKey || waTemplate;
+    const template = WA_TEMPLATES[key] || WA_TEMPLATES.INTRO;
+    const text = template.getText(lead);
     window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(text)}`, '_blank');
+    setSuccess(`💬 Opened WhatsApp chat for ${lead.name} (+91 9884933079 sender)`);
   }
 
-  // Follow-up Email Composer
-  function openEmail(lead: Lead) {
+  // Follow-up Email Composer (Direct Google Mail Web Integration for haridass.gcl@gmail.com)
+  function openEmail(lead: { name: string; email?: string | null; company?: string | null; serviceInterest?: string | null }, customSubject?: string, customBody?: string) {
     if (!lead.email) {
       setError('Lead has no email address recorded.');
       return;
     }
     const service = lead.serviceInterest || 'Custom Digital & Tech Solutions';
-    const subject = `Nexus Creative - Solution Proposal for ${lead.company || lead.name}`;
-    const body = `Hi ${lead.name},\n\nThank you for connecting with Nexus Creative. We would love to discuss your requirements for ${service}.\n\nCould we schedule a brief 15-minute call this week?\n\nBest regards,\nHaridass R\nNexus Creative\nhttps://crm.nexuscreative.site`;
-    window.location.href = `mailto:${lead.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const subject = customSubject || `Nexus Creative - Solution Proposal for ${lead.company || lead.name}`;
+    const body =
+      customBody ||
+      `Dear ${lead.name},\n\nThank you for connecting with Nexus Creative Solutions. We are excited about the opportunity to partner with ${lead.company || 'your organization'} regarding ${service}.\n\nWe provide tailored solutions including:\n• Custom Web Applications & Enterprise Software\n• Cloud Hosting & Architecture\n• Billing SaaS & POS Solutions\n• Digital Growth & IT Infrastructure\n\nCould we schedule a brief 15-minute consultation this week to walk you through our portfolio and provide a tailored quotation?\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: https://nexus-creative-crm.vercel.app`;
+
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(lead.email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}&tf=1`;
+    window.open(gmailUrl, '_blank');
+    setSuccess(`✉️ Opened Gmail composer for ${lead.name} (from haridass.gcl@gmail.com)`);
+  }
+
+  // Instant WhatsApp Lead Alert to Owner (+91 9884933079)
+  function sendOwnerWhatsAppAlert(lead: Lead | { name: string; phone?: string | null; email?: string | null; company?: string | null; serviceInterest?: string | null; estimatedValue?: number | null; dealValue?: number | null; priority?: string | null; city?: string | null }) {
+    const val = (lead as any).estimatedValue || (lead as any).dealValue || 0;
+    const text = `🚨 *NEXUS CRM - LEAD ALERT*\n━━━━━━━━━━━━━━━━━━\n👤 *Lead*: ${lead.name}\n🏢 *Company*: ${lead.company || 'N/A'}\n📞 *Phone*: ${lead.phone || 'N/A'}\n✉️ *Email*: ${lead.email || 'N/A'}\n💼 *Service*: ${lead.serviceInterest || 'N/A'}\n💰 *Value*: ₹${Number(val).toLocaleString('en-IN')}\n⚡ *Priority*: ${lead.priority || 'NORMAL'}\n📍 *City*: ${lead.city || 'Tamil Nadu'}\n━━━━━━━━━━━━━━━━━━\n👉 Nexus Creative CRM | Haridass R (+91 9884933079)`;
+    window.open(`https://wa.me/919884933079?text=${encodeURIComponent(text)}`, '_blank');
+    setSuccess(`🔔 Opened WhatsApp alert for Haridass (+91 9884933079)`);
+  }
+
+  // Instant Gmail Lead Alert to haridass.gcl@gmail.com
+  function sendOwnerEmailAlert(lead: Lead | { name: string; phone?: string | null; email?: string | null; company?: string | null; serviceInterest?: string | null; estimatedValue?: number | null; dealValue?: number | null; priority?: string | null; city?: string | null }) {
+    const val = (lead as any).estimatedValue || (lead as any).dealValue || 0;
+    const subject = `[Lead Alert] ${lead.priority === 'HIGH' ? '🔥 HIGH PRIORITY: ' : ''}${lead.name} - ${lead.company || 'Direct Inquiry'}`;
+    const body = `Nexus CRM Lead Alert:\n\nLead Name: ${lead.name}\nCompany: ${lead.company || 'N/A'}\nPhone: ${lead.phone || 'N/A'}\nEmail: ${lead.email || 'N/A'}\nService Interest: ${lead.serviceInterest || 'N/A'}\nEstimated Value: ₹${Number(val).toLocaleString('en-IN')}\nPriority: ${lead.priority || 'NORMAL'}\nCity: ${lead.city || 'Tamil Nadu'}\n\nNexus Creative Solutions CRM System`;
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=haridass.gcl@gmail.com&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}&tf=1`;
+    window.open(gmailUrl, '_blank');
+    setSuccess(`✉️ Opened Gmail alert composer for haridass.gcl@gmail.com`);
+  }
+
+  // Test WhatsApp alert to owner
+  function testOwnerWhatsApp() {
+    const msg = `✅ *Nexus Creative CRM WhatsApp Automation Active*\n\nVerified Sender: +91 9884933079\nOwner: Haridass R\nSystem: Nexus Creative CRM\nStatus: Online & Ready for Lead Routing`;
+    window.open(`https://wa.me/919884933079?text=${encodeURIComponent(msg)}`, '_blank');
+    setSuccess(`📱 Opened test WhatsApp alert for +91 9884933079`);
+  }
+
+  // Test Gmail composer to owner
+  function testOwnerGmail() {
+    const subject = `Nexus Creative CRM - Gmail Automation Verified`;
+    const body = `Hi Haridass,\n\nYour Gmail automation is actively connected for haridass.gcl@gmail.com in Nexus Creative CRM.\n\nConnected WhatsApp Sender: +91 9884933079\nOwner: Haridass R\nCRM Status: Online`;
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=haridass.gcl@gmail.com&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}&tf=1`;
+    window.open(gmailUrl, '_blank');
+    setSuccess(`✉️ Opened Gmail test composer for haridass.gcl@gmail.com`);
   }
 
   // Export Leads to Excel (.xlsx)
@@ -2240,7 +2312,7 @@ export default function App() {
                                   type="button"
                                   className="btn-whatsapp"
                                   onClick={() => openWhatsApp(l)}
-                                  title="Chat on WhatsApp"
+                                  title="Chat on WhatsApp (+91 9884933079 sender)"
                                 >
                                   💬 WA
                                 </button>
@@ -2250,11 +2322,29 @@ export default function App() {
                                   type="button"
                                   className="btn-email"
                                   onClick={() => openEmail(l)}
-                                  title="Send Follow-up Email"
+                                  title="Open Gmail Composer (haridass.gcl@gmail.com)"
                                 >
-                                  ✉️ Mail
+                                  ✉️ Gmail
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                className="btn-xs"
+                                style={{
+                                  background: '#fef3c7',
+                                  color: '#92400e',
+                                  border: '1px solid #fde68a',
+                                  padding: '4px 6px',
+                                  fontSize: '10px',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '2px',
+                                }}
+                                onClick={() => sendOwnerWhatsAppAlert(l)}
+                                title="Send Lead Alert to Haridass's WhatsApp (+91 9884933079)"
+                              >
+                                🔔 Alert
+                              </button>
                             </div>
                           </td>
                           <td>
@@ -2469,6 +2559,54 @@ export default function App() {
                               ₹{Number(lead.estimatedValue).toLocaleString('en-IN')}
                             </span>
                           ) : null}
+                          <div style={{ display: 'flex', gap: '4px', margin: '6px 0', flexWrap: 'wrap' }}>
+                            {lead.phone && (
+                              <button
+                                type="button"
+                                className="btn-whatsapp"
+                                style={{ padding: '2px 6px', fontSize: '10px' }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openWhatsApp(lead);
+                                }}
+                                title="Chat on WhatsApp (+91 9884933079 sender)"
+                              >
+                                💬 WA
+                              </button>
+                            )}
+                            {lead.email && (
+                              <button
+                                type="button"
+                                className="btn-email"
+                                style={{ padding: '2px 6px', fontSize: '10px' }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEmail(lead);
+                                }}
+                                title="Open Gmail Composer (haridass.gcl@gmail.com)"
+                              >
+                                ✉️ Gmail
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              style={{
+                                background: '#fef3c7',
+                                color: '#92400e',
+                                border: '1px solid #fde68a',
+                                padding: '2px 6px',
+                                fontSize: '10px',
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sendOwnerWhatsAppAlert(lead);
+                              }}
+                              title="Send Lead Alert to Haridass's WhatsApp (+91 9884933079)"
+                            >
+                              🔔 Alert
+                            </button>
+                          </div>
                           <div className="kanban-card-foot">
                             <span
                               className={`status ${lead.status.toLowerCase()}`}
@@ -2553,6 +2691,30 @@ export default function App() {
                         <td>
                           <div>{c.phone || '—'}</div>
                           <small>{c.email || '—'}</small>
+                          <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+                            {c.phone && (
+                              <button
+                                type="button"
+                                className="btn-whatsapp"
+                                style={{ padding: '2px 6px', fontSize: '10px' }}
+                                onClick={() => openWhatsApp({ name: c.name, phone: c.phone, email: c.email, company: c.company } as any)}
+                                title="Chat with Customer on WhatsApp"
+                              >
+                                💬 WA
+                              </button>
+                            )}
+                            {c.email && (
+                              <button
+                                type="button"
+                                className="btn-email"
+                                style={{ padding: '2px 6px', fontSize: '10px' }}
+                                onClick={() => openEmail({ name: c.name, phone: c.phone, email: c.email, company: c.company } as any)}
+                                title="Open Gmail Composer for Customer"
+                              >
+                                ✉️ Gmail
+                              </button>
+                            )}
+                          </div>
                         </td>
                         <td>
                           <code>{c.gstin || '—'}</code>
@@ -2622,10 +2784,53 @@ export default function App() {
                         <h4>{task.title}</h4>
                         {task.description && <p>{task.description}</p>}
                         {task.lead && (
-                          <small style={{ color: '#2563eb', fontWeight: 600 }}>
-                            Prospect: {task.lead.name}{' '}
-                            {task.lead.phone ? `(${task.lead.phone})` : ''}
-                          </small>
+                          <div style={{ marginTop: '6px' }}>
+                            <small style={{ color: '#2563eb', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+                              Prospect: {task.lead.name}{' '}
+                              {task.lead.phone ? `(${task.lead.phone})` : ''}
+                            </small>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              {task.lead.phone && (
+                                <button
+                                  type="button"
+                                  className="btn-whatsapp"
+                                  style={{ padding: '3px 7px', fontSize: '10px' }}
+                                  onClick={() => openWhatsApp(task.lead!)}
+                                  title="Chat on WhatsApp (+91 9884933079 sender)"
+                                >
+                                  💬 WA
+                                </button>
+                              )}
+                              {task.lead.email && (
+                                <button
+                                  type="button"
+                                  className="btn-email"
+                                  style={{ padding: '3px 7px', fontSize: '10px' }}
+                                  onClick={() => openEmail(task.lead!)}
+                                  title="Open Gmail Composer (haridass.gcl@gmail.com)"
+                                >
+                                  ✉️ Gmail
+                                </button>
+                              )}
+                              {task.lead.phone && (
+                                <button
+                                  type="button"
+                                  className="btn-xs"
+                                  style={{
+                                    background: '#fef3c7',
+                                    color: '#92400e',
+                                    border: '1px solid #fde68a',
+                                    padding: '3px 6px',
+                                    fontSize: '10px',
+                                  }}
+                                  onClick={() => sendOwnerWhatsAppAlert(task.lead!)}
+                                  title="Send Lead Alert to Haridass (+91 9884933079)"
+                                >
+                                  🔔 Alert 9884933079
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         )}
                       </div>
 
@@ -2701,6 +2906,58 @@ export default function App() {
                       title="Sign out from this device"
                     >
                       <LogOut size={13} /> Sign out
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* WhatsApp & Gmail Automation Settings */}
+              <div className="panel" style={{ marginBottom: '20px' }}>
+                <div className="panel-head">
+                  <div>
+                    <h2>WhatsApp & Gmail Automation Suite</h2>
+                    <p>Configured business channels for 1-click outreach, proposals, and owner notifications</p>
+                  </div>
+                  <span className="status-pill live">CONNECTED & ACTIVE</span>
+                </div>
+                <div className="settings-grid">
+                  <div className="setting-card">
+                    <div className="setting-icon" style={{ background: '#dcfce7', borderColor: '#bbf7d0' }}>
+                      <MessageCircle size={22} color="#16a34a" />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <b>Verified WhatsApp Sender & Alert Mobile</b>
+                      <p style={{ color: '#15803d', fontSize: '13px', fontWeight: 700 }}>+91 9884933079</p>
+                      <small>Instant Lead Routing • Owner Alert Channel (Haridass R)</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-whatsapp"
+                      style={{ padding: '6px 12px', fontSize: '11px', alignSelf: 'center' }}
+                      onClick={testOwnerWhatsApp}
+                      title="Send test WhatsApp alert to 9884933079"
+                    >
+                      <Zap size={12} /> Test WhatsApp
+                    </button>
+                  </div>
+
+                  <div className="setting-card">
+                    <div className="setting-icon" style={{ background: '#e0f2fe', borderColor: '#bae6fd' }}>
+                      <Mail size={22} color="#0284c7" />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <b>Connected Gmail Dispatcher</b>
+                      <p style={{ color: '#0369a1', fontSize: '13px', fontWeight: 700 }}>haridass.gcl@gmail.com</p>
+                      <small>Direct Google Web Compose Integration (Chrome active)</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-email"
+                      style={{ padding: '6px 12px', fontSize: '11px', alignSelf: 'center' }}
+                      onClick={testOwnerGmail}
+                      title="Open Gmail Composer for haridass.gcl@gmail.com"
+                    >
+                      <ExternalLink size={12} /> Test Gmail
                     </button>
                   </div>
                 </div>
@@ -3093,16 +3350,124 @@ export default function App() {
             </div>
           )}
 
-          {/* WHATSAPP VIEW */}
+          {/* WHATSAPP & GMAIL AUTOMATION HUB VIEW */}
           {section === 'WhatsApp' && (
             <div className="whatsapp-page">
+              {/* Profile & Status Banner */}
+              <div className="automation-banner-card">
+                <div className="auto-banner-header">
+                  <div className="auto-banner-title">
+                    <div className="pulse-indicator"></div>
+                    <div>
+                      <h2>WhatsApp & Gmail Automation Hub</h2>
+                      <p>Instant 1-Click Outreach, Pre-composed Business Templates & Direct Owner Alerts</p>
+                    </div>
+                  </div>
+                  <span className="status-pill live">⚡ AUTOMATION ONLINE</span>
+                </div>
+
+                <div className="auto-channels-grid">
+                  <div className="auto-channel-item">
+                    <div className="channel-icon wa">
+                      <MessageCircle size={22} color="#16a34a" />
+                    </div>
+                    <div className="channel-details">
+                      <div className="channel-top">
+                        <b>WhatsApp Business Sender</b>
+                        <span className="channel-status verified">VERIFIED</span>
+                      </div>
+                      <div className="channel-val">+91 9884933079</div>
+                      <small>Owner: Haridass R • Direct wa.me protocol</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-channel-test"
+                      onClick={testOwnerWhatsApp}
+                      title="Send instant test alert to +91 9884933079"
+                    >
+                      <Zap size={13} /> Test Ping
+                    </button>
+                  </div>
+
+                  <div className="auto-channel-item">
+                    <div className="channel-icon gmail">
+                      <Mail size={22} color="#0284c7" />
+                    </div>
+                    <div className="channel-details">
+                      <div className="channel-top">
+                        <b>Connected Gmail Account</b>
+                        <span className="channel-status verified">ACTIVE</span>
+                      </div>
+                      <div className="channel-val">haridass.gcl@gmail.com</div>
+                      <small>Google Web Compose Direct Integration</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-channel-test gmail"
+                      onClick={testOwnerGmail}
+                      title="Open Gmail composer for haridass.gcl@gmail.com"
+                    >
+                      <ExternalLink size={13} /> Open Gmail
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Template Selector Card */}
+              <div className="panel" style={{ marginBottom: '20px' }}>
+                <div className="panel-head">
+                  <div>
+                    <h3>Choose WhatsApp & Outreach Template</h3>
+                    <p>Select pre-formatted business template to dispatch to leads</p>
+                  </div>
+                </div>
+
+                <div className="template-pills">
+                  {(Object.keys(WA_TEMPLATES) as Array<keyof typeof WA_TEMPLATES>).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`template-pill ${waTemplate === key ? 'active' : ''}`}
+                      onClick={() => setWaTemplate(key)}
+                    >
+                      {WA_TEMPLATES[key].name}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="template-preview-box">
+                  <div className="preview-header">
+                    <span>Message Preview (with Haridass R signature & +91 9884933079):</span>
+                    <span className="preview-tag">{WA_TEMPLATES[waTemplate].name}</span>
+                  </div>
+                  <pre className="preview-text">
+                    {WA_TEMPLATES[waTemplate].getText({
+                      name: '[Lead Name]',
+                      company: '[Company Name]',
+                      phone: '9884933079',
+                      serviceInterest: 'Custom Software & Web Development',
+                    } as any)}
+                  </pre>
+                </div>
+              </div>
+
+              {/* Lead Outreach Table */}
               <div className="panel">
                 <div className="panel-head">
                   <div>
-                    <h2>WhatsApp Click-to-Chat CRM Messenger</h2>
-                    <p>Directly chat with qualified prospects on WhatsApp with pre-composed greetings</p>
+                    <h2>Prospects Ready for WhatsApp & Gmail Outreach</h2>
+                    <p>Select any lead below to initiate direct WhatsApp chat or Gmail message</p>
+                  </div>
+                  <div style={{ display: 'flex', gap: '10px' }}>
+                    <span className="badge-all-crm">
+                      {leads.filter((l) => Boolean(l.phone)).length} WhatsApp Ready
+                    </span>
+                    <span className="badge-all-crm" style={{ background: '#0284c7' }}>
+                      {leads.filter((l) => Boolean(l.email)).length} Gmail Ready
+                    </span>
                   </div>
                 </div>
+
                 <div className="table-wrap">
                   <table>
                     <thead>
@@ -3110,23 +3475,32 @@ export default function App() {
                         <th>LEAD NAME</th>
                         <th>COMPANY</th>
                         <th>PHONE</th>
+                        <th>EMAIL</th>
                         <th>INTEREST</th>
                         <th>PRIORITY</th>
-                        <th>WHATSAPP ACTION</th>
+                        <th style={{ textAlign: 'center' }}>ACTIONS</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {leads.slice(0, 8).map((lead) => {
-                        const cleanPhone = (lead.phone || '').replace(/[^0-9]/g, '');
-                        const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-                        const waText = encodeURIComponent(
-                          `Vanakkam ${lead.name}, this is Haridass from Nexus Creative. We would love to discuss your requirements for ${lead.serviceInterest || 'your business growth'}. When is a good time for a brief call?`
-                        );
+                      {leads.slice(0, 30).map((lead) => {
                         return (
                           <tr key={lead.id}>
                             <td><b>{lead.name}</b></td>
                             <td>{lead.company || '—'}</td>
-                            <td>{lead.phone || '—'}</td>
+                            <td>
+                              {lead.phone ? (
+                                <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{lead.phone}</span>
+                              ) : (
+                                <span style={{ color: '#94a3b8' }}>No phone</span>
+                              )}
+                            </td>
+                            <td>
+                              {lead.email ? (
+                                <small style={{ color: '#0369a1' }}>{lead.email}</small>
+                              ) : (
+                                <span style={{ color: '#94a3b8' }}>No email</span>
+                              )}
+                            </td>
                             <td>{lead.serviceInterest || 'Custom Solutions'}</td>
                             <td>
                               <span className={`priority-pill ${lead.priority?.toLowerCase() || 'medium'}`}>
@@ -3134,14 +3508,37 @@ export default function App() {
                               </span>
                             </td>
                             <td>
-                              <a
-                                href={`https://wa.me/${waPhone}?text=${waText}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="btn-whatsapp"
-                              >
-                                <MessageCircle size={14} /> Chat on WhatsApp
-                              </a>
+                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+                                {lead.phone && (
+                                  <button
+                                    type="button"
+                                    className="btn-whatsapp"
+                                    onClick={() => openWhatsApp(lead, waTemplate)}
+                                    title="Send selected template to lead on WhatsApp"
+                                  >
+                                    <MessageCircle size={13} /> Chat WA
+                                  </button>
+                                )}
+                                {lead.email && (
+                                  <button
+                                    type="button"
+                                    className="btn-email"
+                                    onClick={() => openEmail(lead)}
+                                    title="Open Gmail Composer for this lead"
+                                  >
+                                    <Mail size={13} /> Gmail
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="btn-xs"
+                                  style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', padding: '5px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                  onClick={() => sendOwnerWhatsAppAlert(lead)}
+                                  title="Send Lead Alert to Haridass's WhatsApp (+91 9884933079)"
+                                >
+                                  <Zap size={11} /> Alert 9884933079
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );

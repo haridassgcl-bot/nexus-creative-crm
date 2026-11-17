@@ -210,11 +210,42 @@ router.post('/public-inquiry', async (req, res) => {
       },
     });
 
-    res.status(201).json({ success: true, message: 'Inquiry received successfully', leadId: lead.id });
+    const alertMsg = `🚨 *Nexus CRM - New Inquiry Alert*\n👤 *Lead*: ${lead.name}\n🏢 *Company*: ${lead.company || 'N/A'}\n📞 *Phone*: ${lead.phone || 'N/A'}\n✉️ *Email*: ${lead.email || 'N/A'}\n💼 *Service*: ${lead.serviceInterest || 'N/A'}\n💰 *Est. Value*: ₹${(lead.estimatedValue || 40000).toLocaleString('en-IN')}\n⚡ *Priority*: ${lead.priority}`;
+    const ownerWhatsAppUrl = `https://wa.me/919884933079?text=${encodeURIComponent(alertMsg)}`;
+    const ownerGmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=haridass.gcl@gmail.com&su=${encodeURIComponent(`New Lead Inquiry: ${lead.name} (${lead.company || 'Direct'})`)}&body=${encodeURIComponent(alertMsg)}`;
+
+    res.status(201).json({
+      success: true,
+      message: 'Inquiry received successfully',
+      leadId: lead.id,
+      automation: {
+        ownerWhatsApp: '+91 9884933079',
+        ownerGmail: 'haridass.gcl@gmail.com',
+        ownerWhatsAppUrl,
+        ownerGmailUrl,
+      },
+    });
   } catch (err: any) {
     console.error('Error in public inquiry:', err);
     res.status(500).json({ error: 'Failed to record inquiry', details: err.message });
   }
+});
+
+router.get('/automation-settings', (_req, res) => {
+  res.json({
+    success: true,
+    owner: {
+      name: 'Haridass R',
+      whatsapp: '9884933079',
+      fullWhatsApp: '+91 9884933079',
+      gmail: 'haridass.gcl@gmail.com',
+    },
+    channels: {
+      whatsapp: { status: 'ACTIVE', provider: 'wa.me Direct Protocol' },
+      gmail: { status: 'ACTIVE', provider: 'Google Mail Web Direct Composer' },
+    },
+    status: 'ONLINE',
+  });
 });
 
 // -----------------------------------------------------------------------------
