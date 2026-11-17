@@ -2633,7 +2633,9 @@ export default function App() {
                   <table>
                     <thead>
                       <tr>
-                        <th>CONTACT</th>
+                        <th>LEAD & COMPANY</th>
+                        <th>PHONE NUMBER</th>
+                        <th>EMAIL ID</th>
                         <th>SERVICE INTEREST</th>
                         <th>LOCATION</th>
                         <th>STATUS</th>
@@ -2645,9 +2647,29 @@ export default function App() {
                         <tr key={l.id}>
                           <td>
                             <b>{l.name}</b>
-                            <small>
-                              {l.company || l.phone || l.email || '—'}
-                            </small>
+                            {l.company && (
+                              <small style={{ color: '#64748b', fontWeight: 600, display: 'block', marginTop: '2px' }}>
+                                🏢 {l.company}
+                              </small>
+                            )}
+                          </td>
+                          <td>
+                            {l.phone ? (
+                              <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#15803d', background: '#dcfce7', border: '1px solid #bbf7d0', padding: '3px 7px', borderRadius: '4px', fontSize: '11px', display: 'inline-block', whiteSpace: 'nowrap' }}>
+                                📞 {l.phone}
+                              </span>
+                            ) : (
+                              <span style={{ color: '#94a3b8', fontSize: '11px' }}>—</span>
+                            )}
+                          </td>
+                          <td>
+                            {l.email ? (
+                              <a href={`mailto:${l.email}`} style={{ color: '#0284c7', textDecoration: 'none', fontSize: '11.5px', fontWeight: 500 }} title={`Email ${l.email}`}>
+                                ✉️ {l.email}
+                              </a>
+                            ) : (
+                              <span style={{ color: '#94a3b8', fontSize: '11px' }}>—</span>
+                            )}
                           </td>
                           <td>{l.serviceInterest || '—'}</td>
                           <td>{l.city || '—'}</td>
@@ -2682,7 +2704,7 @@ export default function App() {
                       ))}
                       {!leads.length && (
                         <tr>
-                          <td colSpan={5} className="empty">
+                          <td colSpan={7} className="empty">
                             No leads yet. Add your first prospect to get started.
                           </td>
                         </tr>
@@ -2981,6 +3003,8 @@ export default function App() {
                     <tr>
                       <th>PRIORITY & SCORE</th>
                       <th>CONTACT & COMPANY</th>
+                      <th>PHONE NUMBER</th>
+                      <th>EMAIL ID</th>
                       <th>CATEGORY & SERVICE</th>
                       <th>SOURCE</th>
                       <th>NEXT CONTACT</th>
@@ -3024,11 +3048,87 @@ export default function App() {
                             </select>
                           </td>
                           <td>
-                            <b>{l.name}</b>
-                            <small>
-                              {l.company && `${l.company} · `}
-                              {l.phone || l.email || l.city || '—'}
-                            </small>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                              <b style={{ color: '#0f172a', fontSize: '12px' }}>{l.name}</b>
+                              {l.company && (
+                                <small style={{ color: '#475569', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                  🏢 {l.company}
+                                </small>
+                              )}
+                              {l.city && (
+                                <small style={{ color: '#64748b', fontSize: '10px' }}>
+                                  📍 {l.city}
+                                </small>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            {l.phone ? (
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <span
+                                  style={{
+                                    fontFamily: 'monospace',
+                                    fontWeight: 700,
+                                    color: '#15803d',
+                                    background: '#dcfce7',
+                                    border: '1px solid #bbf7d0',
+                                    padding: '3px 8px',
+                                    borderRadius: '5px',
+                                    fontSize: '11.5px',
+                                    whiteSpace: 'nowrap',
+                                    display: 'inline-block',
+                                  }}
+                                  title={`Phone: ${l.phone}`}
+                                >
+                                  📞 {l.phone}
+                                </span>
+                              </div>
+                            ) : (
+                              <span
+                                style={{
+                                  color: '#dc2626',
+                                  background: '#fef2f2',
+                                  border: '1px solid #fecaca',
+                                  padding: '2px 6px',
+                                  borderRadius: '4px',
+                                  fontSize: '10.5px',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                ⚠️ No Phone
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            {l.email ? (
+                              <a
+                                href={`mailto:${l.email}`}
+                                style={{
+                                  color: '#0284c7',
+                                  background: '#f0f9ff',
+                                  border: '1px solid #bae6fd',
+                                  padding: '3px 8px',
+                                  borderRadius: '5px',
+                                  fontSize: '11.5px',
+                                  fontWeight: 600,
+                                  textDecoration: 'none',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  maxWidth: '220px',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                                title={`Send email to ${l.email}`}
+                              >
+                                ✉️ {l.email}
+                              </a>
+                            ) : (
+                              <span style={{ color: '#94a3b8', fontSize: '11px', fontStyle: 'italic' }}>
+                                — No Email
+                              </span>
+                            )}
                           </td>
                           <td>
                             <span className="badge cat">
@@ -3168,7 +3268,7 @@ export default function App() {
                     })}
                     {!displayedLeads.length && (
                       <tr>
-                        <td colSpan={10} className="empty">
+                        <td colSpan={12} className="empty">
                           No matching leads found.
                         </td>
                       </tr>
@@ -3325,7 +3425,23 @@ export default function App() {
                           style={{ cursor: 'grab' }}
                         >
                           <h4>{lead.name}</h4>
-                          <p>{lead.company || lead.phone || lead.email}</p>
+                          {lead.company && (
+                            <p style={{ fontWeight: 600, color: '#475569', margin: '2px 0 3px', fontSize: '11px' }}>
+                              🏢 {lead.company}
+                            </p>
+                          )}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', margin: '4px 0 6px', fontSize: '11px' }}>
+                            {lead.phone ? (
+                              <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#15803d' }}>
+                                📞 {lead.phone}
+                              </span>
+                            ) : null}
+                            {lead.email ? (
+                              <span style={{ color: '#0284c7', wordBreak: 'break-all' }}>
+                                ✉️ {lead.email}
+                              </span>
+                            ) : null}
+                          </div>
                           {lead.serviceInterest && (
                             <p style={{ color: '#0369a1', fontWeight: 600 }}>
                               {lead.serviceInterest}
@@ -3563,8 +3679,7 @@ export default function App() {
                         {task.lead && (
                           <div style={{ marginTop: '6px' }}>
                             <small style={{ color: '#2563eb', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                              Prospect: {task.lead.name}{' '}
-                              {task.lead.phone ? `(${task.lead.phone})` : ''}
+                              Prospect: {task.lead.name}{task.lead.phone ? ` • 📞 ${task.lead.phone}` : ''}{task.lead.email ? ` • ✉️ ${task.lead.email}` : ''}
                             </small>
                             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                               {task.lead.phone && (
