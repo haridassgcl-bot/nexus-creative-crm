@@ -230,7 +230,9 @@ export default function App() {
     notes: '',
   });
 
-  const [waTemplate, setWaTemplate] = useState<'INTRO' | 'PROPOSAL' | 'FOLLOWUP' | 'OFFER'>('INTRO');
+  const [waTemplate, setWaTemplate] = useState<
+    'INTRO' | 'PROPOSAL' | 'FOLLOWUP' | 'OFFER' | 'ORDER' | 'FOLLOWUP_ORDER'
+  >('INTRO');
 
   // AI Chatbot State (In-Browser WebLLM & Smart Engine)
   interface AiMessage {
@@ -754,10 +756,23 @@ export default function App() {
       getText: (lead: { name: string; company?: string | null; serviceInterest?: string | null }) =>
         `Exclusive update for ${lead.company || lead.name}!\n\nNexus Creative Solutions is currently offering priority onboarding and complimentary cloud deployment for ${lead.serviceInterest || 'our software & web packages'}.\n\nReply here on WhatsApp (+91 9884933079) or call to reserve your slot!\n\nHaridass R\nNexus Creative Solutions`,
     },
+    ORDER: {
+      name: '📦 New Order & Proposal Confirmation',
+      getText: (lead: { name: string; company?: string | null; serviceInterest?: string | null }) =>
+        `Vanakkam ${lead.name}, this is Haridass from Nexus Creative Solutions (WhatsApp: +91 9884933079).\n\nThank you for choosing Nexus Creative! We have prepared the official work order & proposal for ${lead.company || lead.name} regarding ${lead.serviceInterest || 'Custom Web & Software Development'}.\n\nEstimated Deal Value: ₹${Number((lead as any).estimatedValue || 75000).toLocaleString('en-IN')}\n\nOur technical team is ready to begin development. Please confirm your approval or reply with any adjustments to initiate onboarding!\n\nBest regards,\nHaridass R\nNexus Creative Solutions\nPhone / WhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com\nWebsite: https://nexus-creative-crm.vercel.app`,
+    },
+    FOLLOWUP_ORDER: {
+      name: '🎯 Follow-up for New Order',
+      getText: (lead: { name: string; company?: string | null; serviceInterest?: string | null }) =>
+        `Hello ${lead.name}, this is Haridass following up from Nexus Creative (+91 9884933079).\n\nChecking in regarding your requirement for ${lead.serviceInterest || 'our software & web solutions'}. We have reserved a dedicated development slot for ${lead.company || lead.name} this month.\n\nCould we connect today to finalize the order details?\n\nBest regards,\nHaridass R\nWhatsApp: +91 9884933079\nEmail: haridass.gcl@gmail.com`,
+    },
   };
 
   // WhatsApp Click-to-Chat & Outreach Automation
-  function openWhatsApp(lead: { name: string; phone?: string | null; company?: string | null; serviceInterest?: string | null; priority?: string | null }, templateKey?: 'INTRO' | 'PROPOSAL' | 'FOLLOWUP' | 'OFFER') {
+  function openWhatsApp(
+    lead: { name: string; phone?: string | null; company?: string | null; serviceInterest?: string | null; priority?: string | null },
+    templateKey?: 'INTRO' | 'PROPOSAL' | 'FOLLOWUP' | 'OFFER' | 'ORDER' | 'FOLLOWUP_ORDER'
+  ) {
     if (!lead.phone) {
       setError('Lead has no phone number recorded.');
       return;
@@ -825,6 +840,67 @@ export default function App() {
     const qLower = query.toLowerCase().trim();
     const time = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
     const id = String(Date.now());
+
+    // 0. Follow-up Clients & Give New Orders (Specialized Request Handler)
+    if (
+      qLower.includes('new order') ||
+      qLower.includes('give the new ordes') ||
+      qLower.includes('new ordes') ||
+      qLower.includes('give new order') ||
+      qLower.includes('give order') ||
+      qLower.includes('fllowp') ||
+      (qLower.includes('follow') && (qLower.includes('client') || qLower.includes('order') || qLower.includes('lead')))
+    ) {
+      // Check if user named a specific client (e.g. "order for Ramesh" or "give order to Priya")
+      const cleanedQuery = qLower
+        .replace(/(give|the|new|orders|order|ordes|for|to|fllowp|follow-up|follow|up|client|clients|lead|leads)/gi, ' ')
+        .trim();
+
+      let targetLead: Lead | undefined;
+      if (cleanedQuery.length >= 2) {
+        targetLead = leads.find(
+          (l) =>
+            l.name.toLowerCase().includes(cleanedQuery) ||
+            (l.company && l.company.toLowerCase().includes(cleanedQuery)) ||
+            (l.phone && l.phone.includes(cleanedQuery))
+        );
+      }
+
+      if (targetLead) {
+        // Specific client order prepared!
+        const estVal = Number(targetLead.estimatedValue) || 75000;
+        const gst = Math.round(estVal * 0.18);
+        const totalVal = estVal + gst;
+
+        return {
+          id,
+          role: 'bot',
+          time,
+          content: `📦 *New Order & Proposal Prepared for ${targetLead.name}* (${targetLead.company || 'Direct Client'})\n\n• 💼 *Service Scope*: ${targetLead.serviceInterest || 'Custom Web & Software Development'}\n• 📞 *Client WhatsApp*: ${targetLead.phone || 'N/A'}\n• ✉️ *Client Email*: ${targetLead.email || 'N/A'}\n• 💰 *Base Amount*: ₹${estVal.toLocaleString('en-IN')}\n• 🏛️ *GST (18%)*: ₹${gst.toLocaleString('en-IN')}\n• 💳 *Total Order Value*: ₹${totalVal.toLocaleString('en-IN')}\n\n👇 *Action Steps to Complete This Order*:\n1. Click **"📝 Give Order"** below to finalize the official Quotation & GST invoice.\n2. Click **"💬 WA"** to send the order confirmation from your WhatsApp (+91 9884933079).\n3. Click **"✉️ Gmail"** to email the proposal directly to ${targetLead.email || 'client'} from haridass.gcl@gmail.com.\n4. Click **"🏆 Won Order"** to mark it as closed won in your CRM!`,
+          leads: [targetLead],
+        };
+      }
+
+      // Otherwise, find all top follow-up clients who are ready for new orders!
+      // Hot criteria: QUALIFIED, PROPOSAL, CONTACTED, or has pending task, or HIGH priority
+      const followUpClients = leads.filter(
+        (l) =>
+          l.status === 'PROPOSAL' ||
+          l.status === 'QUALIFIED' ||
+          l.priority === 'HIGH' ||
+          tasks.some((t) => t.leadId === l.id && t.status !== 'COMPLETED')
+      );
+
+      const displayList = followUpClients.length > 0 ? followUpClients.slice(0, 4) : leads.slice(0, 4);
+
+      return {
+        id,
+        role: 'bot',
+        time,
+        content: `🎯 *Follow-up Clients Ready for New Orders*\n\nFound ${followUpClients.length || leads.length} active prospects ready for follow-up and new order closing!\n\n• Each client has direct WhatsApp outreach enabled with your verified sender (+91 9884933079).\n• Gmail proposal dispatch is active from haridass.gcl@gmail.com.\n• Click **"📝 Give Order"** on any client below to generate an instant quotation and order confirmation:`,
+        leads: displayList,
+      };
+    }
 
     // 1. Sales & Pipeline Summary
     if (
@@ -3993,8 +4069,8 @@ export default function App() {
                                 type="button"
                                 className="btn-whatsapp"
                                 style={{ padding: '3px 7px', fontSize: '10.5px' }}
-                                onClick={() => openWhatsApp(l)}
-                                title="Chat on WhatsApp"
+                                onClick={() => openWhatsApp(l, 'ORDER')}
+                                title="Send Order confirmation to client on WhatsApp (+91 9884933079)"
                               >
                                 💬 WA
                               </button>
@@ -4005,9 +4081,46 @@ export default function App() {
                                 className="btn-email"
                                 style={{ padding: '3px 7px', fontSize: '10.5px' }}
                                 onClick={() => openEmail(l)}
-                                title="Open Gmail Composer"
+                                title="Send Proposal / Order to client from haridass.gcl@gmail.com"
                               >
                                 ✉️ Gmail
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              style={{ background: '#dbeafe', color: '#1d4ed8', border: '1px solid #bfdbfe', padding: '3px 7px', fontSize: '10px', fontWeight: 600 }}
+                              onClick={() => {
+                                const nextNum = leads.length + 1;
+                                setQuoteForm({
+                                  quoteNo: `QT-2026-${String(nextNum).padStart(2, '0')}`,
+                                  leadId: l.id,
+                                  clientName: l.name,
+                                  companyName: l.company || '',
+                                  phone: l.phone || '',
+                                  email: l.email || '',
+                                  serviceInterest: l.serviceInterest || 'Custom Web & Software Development',
+                                  baseAmount: Number(l.estimatedValue) || 75000,
+                                });
+                                setShowQuoteModal(true);
+                                setIsAiOpen(false);
+                              }}
+                              title="Generate Official Quotation & New Order for this client"
+                            >
+                              📝 Give Order
+                            </button>
+                            {l.status !== 'WON' && (
+                              <button
+                                type="button"
+                                className="btn-xs"
+                                style={{ background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', padding: '3px 6px', fontSize: '10px' }}
+                                onClick={() => {
+                                  updateLeadStatus(l.id, 'WON');
+                                  setSuccess(`🎉 Lead ${l.name} converted to WON Order!`);
+                                }}
+                                title="Mark as Won Order"
+                              >
+                                🏆 Won
                               </button>
                             )}
                             <button
@@ -4099,6 +4212,14 @@ export default function App() {
             <button
               type="button"
               className="ai-chip"
+              style={{ background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe', fontWeight: 700 }}
+              onClick={() => handleAiSend('find lead for follow up client give the new orders')}
+            >
+              🎯 Follow-up Clients & Orders
+            </button>
+            <button
+              type="button"
+              className="ai-chip"
               onClick={() => handleAiSend('Provide sales and CRM summary')}
             >
               📊 Sales Summary
@@ -4113,23 +4234,23 @@ export default function App() {
             <button
               type="button"
               className="ai-chip"
+              onClick={() => handleAiSend('How does WhatsApp automation send to clients from 9884933079?')}
+            >
+              💬 WhatsApp from 9884933079
+            </button>
+            <button
+              type="button"
+              className="ai-chip"
+              onClick={() => handleAiSend('How does Gmail send to clients from haridass.gcl@gmail.com?')}
+            >
+              ✉️ Gmail from haridass.gcl
+            </button>
+            <button
+              type="button"
+              className="ai-chip"
               onClick={() => handleAiSend('Summarize customer conversations')}
             >
               📝 Notes Summary
-            </button>
-            <button
-              type="button"
-              className="ai-chip"
-              onClick={() => handleAiSend('How to import Excel leads?')}
-            >
-              📁 Excel Guide
-            </button>
-            <button
-              type="button"
-              className="ai-chip"
-              onClick={() => handleAiSend('How does WhatsApp automation work?')}
-            >
-              💬 WhatsApp Help
             </button>
           </div>
 
