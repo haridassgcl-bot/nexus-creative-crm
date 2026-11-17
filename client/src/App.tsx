@@ -775,21 +775,69 @@ export default function App() {
     },
   };
 
+  // Helper to extract a valid 10-digit Indian mobile number from any phone format
+  // Handles multiple numbers, landlines, e.g. "04365-247002 / 9514177711", "+91 9884933079"
+  function extractValidWhatsAppPhone(rawPhone?: string | null): string | null {
+    if (!rawPhone) return null;
+    const str = String(rawPhone).trim();
+    if (!str) return null;
+
+    // 1. Direct regex match for standard Indian mobile: 10 digits starting with 6-9
+    // optionally prefixed with +91, 91, or 0
+    const mobileRegex = /(?:(?:\+91|91|0)[\s-]*)?([6-9]\d{9})\b/;
+    const match = str.match(mobileRegex);
+    if (match && match[1]) {
+      return `91${match[1]}`;
+    }
+
+    // 2. Delimiter split: /, ,, ;, &, |, or whitespace
+    const parts = str.split(/[\/,;&|\s]+/);
+    for (const part of parts) {
+      const digits = part.replace(/[^0-9]/g, '');
+      if (digits.length === 10 && /^[6-9]/.test(digits)) {
+        return `91${digits}`;
+      }
+      if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
+        return `91${digits.slice(1)}`;
+      }
+      if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
+        return digits;
+      }
+    }
+
+    // 3. Fallback: Search anywhere in cleaned digits for a 10-digit mobile starting with 6-9
+    const allDigits = str.replace(/[^0-9]/g, '');
+    const subMatch = allDigits.match(/([6-9]\d{9})/);
+    if (subMatch && subMatch[1]) {
+      return `91${subMatch[1]}`;
+    }
+
+    // 4. If allDigits is exactly 10 digits or 12 digits starting with 91
+    if (allDigits.length === 10) {
+      return `91${allDigits}`;
+    }
+    if (allDigits.length === 12 && allDigits.startsWith('91')) {
+      return allDigits;
+    }
+
+    return null;
+  }
+
   // WhatsApp Click-to-Chat & Outreach Automation
   function openWhatsApp(
     lead: { name: string; phone?: string | null; company?: string | null; serviceInterest?: string | null; priority?: string | null },
     templateKey?: 'INTRO' | 'PROPOSAL' | 'FOLLOWUP' | 'OFFER' | 'ORDER' | 'FOLLOWUP_ORDER'
   ) {
     if (!lead.phone) {
-      setError('Lead has no phone number recorded.');
+      setError('⚠️ Lead has no phone number recorded.');
       return;
     }
-    const cleanPhone = lead.phone.replace(/[^0-9]/g, '');
-    let fullPhone = cleanPhone;
-    if (cleanPhone.length === 10) {
-      fullPhone = `91${cleanPhone}`;
-    } else if (cleanPhone.startsWith('0') && cleanPhone.length === 11) {
-      fullPhone = `91${cleanPhone.slice(1)}`;
+    const fullPhone = extractValidWhatsAppPhone(lead.phone);
+    if (!fullPhone) {
+      setError(
+        `⚠️ Cannot open WhatsApp for "${lead.phone}". This contact contains only a landline number or invalid mobile format. WhatsApp requires a valid 10-digit mobile number. Please call or email.`
+      );
+      return;
     }
     const key = templateKey || waTemplate;
     const template = WA_TEMPLATES[key] || WA_TEMPLATES.INTRO;
@@ -858,17 +906,20 @@ export default function App() {
       qLower === 'hello' ||
       qLower === 'test' ||
       qLower.includes('வணக்கம்') ||
-      qLower.includes('help')
+      qLower.includes('help') ||
+      qLower.includes('ஒர்க் ஆகல') ||
+      qLower.includes('வேலை செய்யல')
     ) {
       const topFollowups = currentLeads.filter(
         (l) => l.status === 'PROPOSAL' || l.status === 'QUALIFIED' || l.priority === 'HIGH'
       );
+      const displayLeads = topFollowups.length > 0 ? topFollowups.slice(0, 3) : currentLeads.slice(0, 3);
       return {
         id,
         role: 'bot',
         time,
-        content: `👋 *Vanakkam / Hello Haridass!* I am online, active, and fully ready to assist you!\n\nHere are the top actions you can run right now:\n• 🎯 Click *"Follow-up Clients & Orders"* to close hot deals.\n• 📊 Click *"Sales Summary"* to inspect total pipeline value and stats.\n• ⏰ Click *"Pending Tasks"* to review scheduled customer calls.\n• 💬 Click *"WhatsApp Help"* to review 1-click messaging from +91 9884933079.\n• ✉️ Click *"Gmail Guide"* for proposal dispatch from haridass.gcl@gmail.com.\n\nOr choose one of the follow-up clients below to issue a new order:`,
-        leads: topFollowups.slice(0, 3),
+        content: `👋 *வணக்கம் / Hello Haridass!* \nNexus CRM AI Assistant முழுமையாக ஆன்லைனில் இயங்குகிறது (100% Online & Active).\n\nநீங்க செய்யக்கூடிய முக்கிய பணிகள்:\n• 🎯 *"Follow-up Clients & Orders"* – ஃபாலோ-அப் வாடிக்கையாளர்களுக்கு புதிய ஆர்டர்கள் தயார் செய்ய\n• 📊 *"Sales Summary"* – மொத்த விற்பனை மற்றும் பைப்லைன் மதிப்பு பார்க்க\n• ⏰ *"Pending Tasks"* – நிலுவையில் உள்ள அழைப்புகள் மற்றும் ஃபாலோ-அப்கள்\n• 💬 *"WhatsApp Help"* – +91 9884933079 மூலம் வாடிக்கையாளர்களுக்கு வாட்ஸ்அப் அனுப்ப\n• ✉️ *"Gmail Guide"* – haridass.gcl@gmail.com மூலம் ப்ரொபோசல் அனுப்ப\n\nகீழே உள்ள வாடிக்கையாளர்களுக்கு உடனே ஆர்டர் கொடுக்க "📝 Give Order" அல்லது வாட்ஸ்அப் செய்ய "💬 WA" கிளிக் செய்யவும்:`,
+        leads: displayLeads,
       };
     }
 
@@ -882,14 +933,18 @@ export default function App() {
       qLower.includes('fllowp') ||
       qLower.includes('order') ||
       qLower.includes('quotation') ||
+      qLower.includes('ஆர்டர்') ||
+      qLower.includes('புதிய ஆர்டர்') ||
+      qLower.includes('ஃபாலோ') ||
+      qLower.includes('பாலோ') ||
       (qLower.includes('follow') && (qLower.includes('client') || qLower.includes('order') || qLower.includes('lead')))
     ) {
       const cleanedQuery = qLower
-        .replace(/(give|the|new|orders|order|ordes|for|to|fllowp|follow-up|follow|up|client|clients|lead|leads)/gi, ' ')
+        .replace(/(find|give|the|new|orders|order|ordes|for|to|fllowp|follow-up|follow|up|client|clients|lead|leads|ஆர்டர்|புதிய|ஃபாலோ|பாலோ|வாடிக்கையாளர்)/gi, ' ')
         .trim();
 
       let targetLead: Lead | undefined;
-      if (cleanedQuery.length >= 2) {
+      if (cleanedQuery.length >= 3) {
         targetLead = currentLeads.find(
           (l) =>
             String(l.name || '').toLowerCase().includes(cleanedQuery) ||
@@ -907,7 +962,7 @@ export default function App() {
           id,
           role: 'bot',
           time,
-          content: `📦 *New Order & Proposal Prepared for ${targetLead.name}* (${targetLead.company || 'Direct Client'})\n\n• 💼 *Service Scope*: ${targetLead.serviceInterest || 'Custom Web & Software Development'}\n• 📞 *Client WhatsApp*: ${targetLead.phone || 'N/A'}\n• ✉️ *Client Email*: ${targetLead.email || 'N/A'}\n• 💰 *Base Amount*: ₹${estVal.toLocaleString('en-IN')}\n• 🏛️ *GST (18%)*: ₹${gst.toLocaleString('en-IN')}\n• 💳 *Total Order Value*: ₹${totalVal.toLocaleString('en-IN')}\n\n👇 *Action Steps to Complete This Order*:\n1. Click **"📝 Give Order"** below to finalize the official Quotation & GST invoice.\n2. Click **"💬 WA"** to send the order confirmation from your WhatsApp (+91 9884933079).\n3. Click **"✉️ Gmail"** to email the proposal directly to ${targetLead.email || 'client'} from haridass.gcl@gmail.com.\n4. Click **"🏆 Won Order"** to mark it as closed won in your CRM!`,
+          content: `📦 *${targetLead.name} நிறுவனத்திற்கு புதிய ஆர்டர் & ப்ரொபோசல் தயார்!*\n🏢 *நிறுவனம்*: ${targetLead.company || 'நேரடி வாடிக்கையாளர்'}\n• 💼 *பணி*: ${targetLead.serviceInterest || 'Custom Web & Software Development'}\n• 📞 *வாட்ஸ்அப் எண்*: ${targetLead.phone || 'N/A'}\n• ✉️ *மின்னஞ்சல்*: ${targetLead.email || 'N/A'}\n• 💰 *அடிப்படைத் தொகை*: ₹${estVal.toLocaleString('en-IN')}\n• 🏛️ *GST (18%)*: ₹${gst.toLocaleString('en-IN')}\n• 💳 *மொத்த ஆர்டர் மதிப்பு*: ₹${totalVal.toLocaleString('en-IN')}\n\n👇 *அடுத்த கட்ட நடவடிக்கைகள்*:\n1. கீழே உள்ள **"📝 Give Order"** கிளிக் செய்து அதிகாரப்பூர்வ Quotation மற்றும் GST Invoice உருவாக்கலாம்.\n2. **"💬 WA"** கிளிக் செய்து உங்களின் வாட்ஸ்அப் (+91 9884933079) மூலமாக கிளையண்டிற்கு அனுப்பலாம்.\n3. **"✉️ Gmail"** கிளிக் செய்து haridass.gcl@gmail.com மூலம் ப்ரொபோசல் அனுப்பலாம்.\n4. **"🏆 Won"** கிளிக் செய்து டீலை வெற்றிபெற்றதாக மாற்றலாம்!`,
           leads: [targetLead],
         };
       }
@@ -926,7 +981,7 @@ export default function App() {
         id,
         role: 'bot',
         time,
-        content: `🎯 *Follow-up Clients Ready for New Orders*\n\nFound ${followUpClients.length || currentLeads.length} active prospects ready for follow-up and new order closing!\n\n• Each client has direct WhatsApp outreach enabled with your verified sender (+91 9884933079).\n• Gmail proposal dispatch is active from haridass.gcl@gmail.com.\n• Click **"📝 Give Order"** on any client below to generate an instant quotation and order confirmation:`,
+        content: `🎯 *ஃபாலோ-அப் வாடிக்கையாளர்கள் & புதிய ஆர்டர்கள் (Follow-up Clients for New Orders)*\n\nபுதிய ஆர்டர் இறுதி செய்ய தயாராக உள்ள ${followUpClients.length || currentLeads.length} வாடிக்கையாளர்கள் கண்டறியப்பட்டுள்ளனர்!\n\n• அனைத்து வாடிக்கையாளர்களுக்கும் உங்களின் வாட்ஸ்அப் (+91 9884933079) நேரடி மெசேஜிங் வசதி உள்ளது.\n• haridass.gcl@gmail.com மூலம் நேரடி ஜிமெயில் ப்ரொபோசல் அனுப்பலாம்.\n• கீழே உள்ள எந்த வாடிக்கையாளருக்கும் **"📝 Give Order"** கிளிக் செய்து உடனடி கொட்டேஷன் / புதிய ஆர்டர் உருவாக்கலாம்:`,
         leads: displayList,
       };
     }
@@ -940,7 +995,11 @@ export default function App() {
       qLower.includes('stats') ||
       qLower.includes('metrics') ||
       qLower.includes('how many leads') ||
-      qLower.includes('performance')
+      qLower.includes('performance') ||
+      qLower.includes('விற்பனை') ||
+      qLower.includes('சுருக்கம்') ||
+      qLower.includes('மதிப்பு') ||
+      qLower.includes('பைப்லைன்')
     ) {
       const activeTotal = totalLeads || currentLeads.length;
       const activeValue =
@@ -956,7 +1015,7 @@ export default function App() {
         id,
         role: 'bot',
         time,
-        content: `📊 *Nexus Creative CRM - Sales & Pipeline Summary*\n\n• 💰 *Total Pipeline Value*: ₹${activeValue.toLocaleString('en-IN')}\n• 👥 *Total Prospects*: ${activeTotal.toLocaleString('en-IN')} leads\n• 🔥 *High Priority Deals*: ${highCount.toLocaleString('en-IN')}\n• 🟢 *Phone Available / Low Priority*: ${lowCount.toLocaleString('en-IN')}\n• 🏆 *Won Accounts*: ${wonCount.toLocaleString('en-IN')}\n• 📋 *Active Proposals*: ${propCount.toLocaleString('en-IN')}\n• ⚡ *Qualified Prospects*: ${qualCount.toLocaleString('en-IN')}\n\nAll pipeline calculations are synchronized in real-time with Supabase PostgreSQL.`,
+        content: `📊 *Nexus Creative CRM - விற்பனை & பைப்லைன் சுருக்கம் (Sales Summary)*\n\n• 💰 *மொத்த பைப்லைன் மதிப்பு*: ₹${activeValue.toLocaleString('en-IN')}\n• 👥 *மொத்த வாடிக்கையாளர்கள் / லீட்ஸ்*: ${activeTotal.toLocaleString('en-IN')} leads\n• 🔥 *உயர் முன்னுரிமை டீல்கள் (High Priority)*: ${highCount.toLocaleString('en-IN')}\n• 🟢 *குறைந்த முன்னுரிமை / போன் உள்ளவை (Low Priority)*: ${lowCount.toLocaleString('en-IN')}\n• 🏆 *வெற்றிபெற்ற கணக்குகள் (Won Accounts)*: ${wonCount.toLocaleString('en-IN')}\n• 📋 *அனுப்பப்பட்ட ப்ரொபோசல்கள் (Proposals)*: ${propCount.toLocaleString('en-IN')}\n• ⚡ *தகுதியான டீல்கள் (Qualified)*: ${qualCount.toLocaleString('en-IN')}\n\nஅனைத்து கணக்கீடுகளும் Supabase PostgreSQL உடன் நேரடியாக ஒத்திசைக்கப்பட்டுள்ளன.`,
         metrics: {
           total: activeTotal,
           value: activeValue,
@@ -974,7 +1033,9 @@ export default function App() {
       qLower.includes('due') ||
       qLower.includes('reminder') ||
       qLower.includes('overdue') ||
-      qLower.includes('call')
+      qLower.includes('call') ||
+      qLower.includes('நிலுவை') ||
+      qLower.includes('டாஸ்க்')
     ) {
       const pending = currentTasks.filter((t) => t.status !== 'COMPLETED');
       if (!pending.length) {
@@ -983,7 +1044,7 @@ export default function App() {
           role: 'bot',
           time,
           content:
-            '✅ *All Caught Up!*\n\nYou have no pending follow-up tasks right now. All customer calls and scheduled tasks are completed. You can schedule a new task anytime from the "Follow-ups" section.',
+            '✅ *அனைத்து பணிகளும் முடிந்துவிட்டது! (All Caught Up)*\n\nதற்போது உங்களுக்கு எந்த நிலுவை பணிகளும் இல்லை. நீங்கள் எந்த நேரத்திலும் "Follow-ups" பக்கத்தில் புதிய பணியை அட்டவணைப்படுத்தலாம்.',
         };
       }
       const overdue = pending.filter((t) => new Date(t.dueAt).getTime() < Date.now());
@@ -991,7 +1052,7 @@ export default function App() {
         id,
         role: 'bot',
         time,
-        content: `⏰ *Pending Follow-ups & Reminders*\n\nYou have ${pending.length} pending task(s)${overdue.length ? ` (${overdue.length} overdue)` : ''}. Here are the priority action items:`,
+        content: `⏰ *நிலுவையில் உள்ள ஃபாலோ-அப்கள் & நினைவூட்டல்கள்*\n\nஉங்களுக்கு ${pending.length} நிலுவை பணிகள் உள்ளன${overdue.length ? ` (${overdue.length} காலம் கடந்தவை)` : ''}. முக்கிய பணிகள் கீழே:`,
         tasks: pending.slice(0, 4),
       };
     }
@@ -1097,53 +1158,53 @@ export default function App() {
       };
     }
 
-    if (qLower.includes('whatsapp') || qLower.includes('wa') || qLower.includes('message')) {
+    if (qLower.includes('whatsapp') || qLower.includes('wa') || qLower.includes('வாட்ஸ்அப்') || qLower.includes('message')) {
       return {
         id,
         role: 'bot',
         time,
         content:
-          '💬 *WhatsApp Outreach Automation*:\n\n• *Verified Sender*: Haridass R (+91 9884933079).\n• *1-Click Chat*: Click "💬 WA" on any lead row to launch WhatsApp with tailored greetings.\n• *Automation Hub*: Visit the "WhatsApp" tab to select from 4 pre-composed business templates.\n• *Owner Alerts*: Click "🔔 Alert" to send the lead summary to Haridass on WhatsApp (+91 9884933079).',
+          '💬 *WhatsApp Outreach Automation (+91 9884933079)*:\n\n• *அங்கீகரிக்கப்பட்ட அனுப்புநர்*: Haridass R (+91 9884933079).\n• *1-Click Chat*: எந்த வாடிக்கையாளருக்கும் "💬 WA" கிளிக் செய்தால் 10 இலக்க மொபைல் எண் தானாக கண்டறியப்பட்டு வாட்ஸ்அப் ஓபன் ஆகும்.\n• *பல எண்கள் அல்லது லேண்ட்லைன் பாதுகாப்பு*: "04365-247002 / 9514177711" போன்ற எண்களில் சரியான மொபைல் எண் மட்டும் பிரித்தெடுக்கப்படும் (404 பிழை வராது).\n• *Automation Hub*: "WhatsApp" பக்கத்தில் 5 பிசினஸ் டெம்ப்ளேட்டுகள் உள்ளன.\n• *உரிமையாளர் அலர்ட்*: "🔔 Alert" கிளிக் செய்தால் புதிய லீட் விவரங்கள் உங்களின் வாட்ஸ்அப்பிற்கு (+91 9884933079) வரும்.',
       };
     }
 
-    if (qLower.includes('gmail') || qLower.includes('email') || qLower.includes('mail')) {
+    if (qLower.includes('gmail') || qLower.includes('email') || qLower.includes('mail') || qLower.includes('ஜிமெயில்') || qLower.includes('மின்னஞ்சல்')) {
       return {
         id,
         role: 'bot',
         time,
         content:
-          '✉️ *Gmail Web Composer Integration*:\n\n• *Connected Account*: haridass.gcl@gmail.com.\n• Click "✉️ Gmail" on any lead to open Google Mail Web Composer directly in Chrome.\n• Recipient, subject, and proposal body with Haridass R sign-off (+91 9884933079) are pre-filled automatically!',
+          '✉️ *Gmail Web Composer Integration (haridass.gcl@gmail.com)*:\n\n• *இணைக்கப்பட்ட கணக்கு*: haridass.gcl@gmail.com.\n• வாடிக்கையாளர் வரிசையில் "✉️ Gmail" கிளிக் செய்தால் கூகுள் ஜிமெயில் கம்போசர் புதிய விண்டோவில் திறக்கும்.\n• பெறுநர் முகவரி, ப்ரொபோசல் தலைப்பு, மற்றும் ஹரிதாஸ் R (+91 9884933079) கையொப்பம் தானாகவே நிரப்பப்பட்டிருக்கும்!',
       };
     }
 
-    if (qLower.includes('pipeline') || qLower.includes('kanban') || qLower.includes('drag')) {
+    if (qLower.includes('pipeline') || qLower.includes('kanban') || qLower.includes('drag') || qLower.includes('பைப்லைன்')) {
       return {
         id,
         role: 'bot',
         time,
         content:
-          '🔄 *How to Use Sales Pipeline Kanban*:\n\n1. Open "Sales Pipeline" from the left menu.\n2. Drag and drop any card across stages (NEW ➔ CONTACTED ➔ QUALIFIED ➔ PROPOSAL ➔ WON).\n3. Or click the stage button on the bottom of any card to advance it.\n4. Use the "+ Load more" button to inspect beyond the top 60 cards per stage.',
+          '🔄 *விற்பனை பைப்லைன் பயன்பாடு (Sales Pipeline Kanban)*:\n\n1. இடது மெனுவில் "Sales Pipeline" திறக்கவும்.\n2. கார்டுகளை இழுத்து அடுத்த நிலைக்கு நகர்த்தலாம் (NEW ➔ CONTACTED ➔ QUALIFIED ➔ PROPOSAL ➔ WON).\n3. அல்லது கார்டின் கீழே உள்ள பட்டனை கிளிக் செய்து நிலையை மாற்றலாம்.\n4. ஒவ்வொரு ஸ்டேஜிலும் 60 கார்டுகளுக்கு மேல் பார்க்க "+ Load more" கிளிக் செய்யவும்.',
       };
     }
 
-    if (qLower.includes('delete') || qLower.includes('clean')) {
+    if (qLower.includes('delete') || qLower.includes('clean') || qLower.includes('நீக்கு')) {
       return {
         id,
         role: 'bot',
         time,
         content:
-          '🗑️ *Bulk Delete & Phone Cleanup*:\n\n• To delete selected leads: Check checkboxes on the right side of rows and click "Bulk Delete" in the top bar.\n• To delete all invalid phone numbers: Click "Clean Missing Phone" red button in the All Leads toolbar.',
+          '🗑️ *மொத்தமாக நீக்குதல் & போன் எண் சரிபார்த்தல்*:\n\n• குறிப்பிட்ட லீட்களை நீக்க: வலதுபுற செக்பாக்ஸ்களை தேர்வு செய்து மேலே உள்ள "Bulk Delete" கிளிக் செய்யவும்.\n• தவறான / போன் எண் இல்லாத லீட்களை நீக்க: All Leads பக்கத்தில் உள்ள சிவப்பு நிற "Clean Missing Phone" பட்டனை அழுத்தவும்.',
       };
     }
 
-    // Default Fallback
+    // Default Fallback (Bilingual Tamil & English)
     return {
       id,
       role: 'bot',
       time,
       content:
-        '💡 I am your Nexus CRM Assistant! Here are some things you can ask me:\n\n• *"Find follow-up clients & give new orders"*\n• *"Provide sales summary"* (Total leads, pipeline value, conversions)\n• *"Show pending follow-ups"* (Today\'s calls and overdue tasks)\n• *"Find lead [name/phone]"* (Instant lookup with 1-click WhatsApp)\n• *"Summarize customer conversations"* (Recent notes & inquiries)\n• *"Create lead"* (Quick new prospect entry)\n• *"How to import Excel?"* (Step-by-step CRM guides)',
+        '💡 *Nexus CRM AI Assistant* - நீங்கள் கேட்கக்கூடிய சில முக்கிய கேள்விகள்:\n\n• *"Find follow-up clients & give new orders"* (ஃபாலோ-அப் வாடிக்கையாளர்களுக்கு புதிய ஆர்டர் கொடுக்க)\n• *"Provide sales summary"* (மொத்த விற்பனை மற்றும் பைப்லைன் மதிப்பு பார்க்க)\n• *"Show pending follow-ups"* (இன்றைய அழைப்புகள் மற்றும் நிலுவை பணிகள்)\n• *"Find lead [பெயர்/எண்]"* (வாடிக்கையாளரை உடனே தேட மற்றும் 1-Click WhatsApp)\n• *"Summarize customer conversations"* (வாடிக்கையாளர் குறிப்புகள் சுருக்கம்)\n• *"Create lead"* (புதிய லீட் சேர்க்க)\n• *"WhatsApp automation from 9884933079"* (வாட்ஸ்அப் உதவி)',
     };
   }
 
