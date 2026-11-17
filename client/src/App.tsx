@@ -1418,7 +1418,7 @@ export default function App() {
       doc.setFontSize(8.5);
       doc.setTextColor(148, 163, 184); // slate-400
       doc.text('Web Development  |  Network Infrastructure  |  Billing SaaS Solutions', 14, 22);
-      doc.text('GSTIN: 33AAAAA0000A1Z5  |  PAN: AAAAA0000A  |  billing@nexuscreative.site', 14, 28);
+      doc.text('Website: www.nexuscreative.site  |  Email: info@nexuscreative.site  |  Chennai, India', 14, 28);
 
       // Header Right: QUOTATION & Ref
       doc.setFont('helvetica', 'bold');
@@ -1591,27 +1591,25 @@ export default function App() {
       doc.text('TOTAL AMOUNT:', summaryX + 4, currentY + 29.5);
       doc.text(`Rs. ${grandTotal.toLocaleString('en-IN')}`, summaryX + summaryWidth - 4, currentY + 29.5, { align: 'right' });
 
-      // 6. Bank & Payment Details (Left Side)
+      // 6. Payment Information Box (Left Side)
       doc.setFillColor(248, 250, 252);
-      doc.rect(14, currentY, 98, 34, 'F');
-      doc.rect(14, currentY, 98, 34, 'S');
+      doc.rect(14, currentY, 98, 26, 'F');
+      doc.rect(14, currentY, 98, 26, 'S');
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
       doc.setTextColor(15, 23, 42);
-      doc.text('BANK TRANSFER & PAYMENT DETAILS:', 18, currentY + 6);
+      doc.text('PAYMENT INSTRUCTIONS:', 18, currentY + 6);
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(71, 85, 105);
-      doc.text('Account Name: Nexus Creative Solutions Pvt Ltd', 18, currentY + 12);
-      doc.text('Bank Name: HDFC Bank Ltd', 18, currentY + 17);
-      doc.text('Account No: 50200084920194', 18, currentY + 22);
-      doc.text('IFSC Code: HDFC0001234 | Branch: Anna Nagar, Chennai', 18, currentY + 27);
-      doc.text('UPI ID: nexuscreative@hdfcbank', 18, currentY + 32);
+      doc.text('Payment Modes: NEFT / RTGS / IMPS / UPI Online Transfer', 18, currentY + 12);
+      doc.text('Official tax invoice with verified payment details provided on confirmation.', 18, currentY + 17);
+      doc.text('Contact: +91 9884933079  |  www.nexuscreative.site', 18, currentY + 22);
 
       // 7. Terms & Conditions
-      currentY += 40;
+      currentY += 32;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
       doc.setTextColor(15, 23, 42);
@@ -5240,7 +5238,7 @@ export default function App() {
                   onChange={(e) =>
                     setCustomerForm({ ...customerForm, gstin: e.target.value })
                   }
-                  placeholder="33AAAAA0000A1Z5"
+                  placeholder="Optional GSTIN"
                 />
               </label>
               <label>
@@ -5623,7 +5621,7 @@ export default function App() {
                     Billing SaaS
                   </p>
                   <p style={{ marginTop: '4px' }}>
-                    GSTIN: 33AAAAA0000A1Z5 | Chennai, Tamil Nadu | Website: www.nexuscreative.site
+                    Chennai, Tamil Nadu, India | Website: www.nexuscreative.site
                   </p>
                 </div>
                 <div className="quote-badge">
@@ -5803,18 +5801,15 @@ export default function App() {
               </div>
 
               <div className="quote-bank-box">
-                <h4>Bank & Payment Transfer Info</h4>
+                <h4>Payment Instructions & Terms</h4>
                 <p>
-                  <b>Bank Name:</b> HDFC Bank Ltd | <b>Branch:</b> Anna Nagar,
-                  Chennai
+                  <b>Accepted Modes:</b> NEFT / RTGS / IMPS / Online UPI Transfer
                 </p>
                 <p>
-                  <b>Account Name:</b> Nexus Creative Solutions Pvt Ltd |{' '}
-                  <b>Account No:</b> 50200084920194
+                  Official tax invoice with verified payment details provided upon order confirmation.
                 </p>
                 <p>
-                  <b>IFSC Code:</b> HDFC0001234 | <b>UPI ID:</b>{' '}
-                  nexuscreative@hdfcbank
+                  <b>Contact / Inquiries:</b> +91 9884933079 | haridass.gcl@gmail.com | www.nexuscreative.site
                 </p>
               </div>
 
