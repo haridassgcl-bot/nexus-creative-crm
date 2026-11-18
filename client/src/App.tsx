@@ -43,6 +43,10 @@ import {
   Bot,
   X,
   Send,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -255,6 +259,10 @@ export default function App() {
   const [aiInput, setAiInput] = useState('');
   const [aiIsTyping, setAiIsTyping] = useState(false);
   const [aiEngineMode, setAiEngineMode] = useState<'instant' | 'webllm'>('instant');
+  const [aiLang, setAiLang] = useState<'ta' | 'en'>('ta');
+  const [isListening, setIsListening] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const recognitionRef = useRef<any>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const [aiMessages, setAiMessages] = useState<AiMessage[]>([
@@ -262,7 +270,7 @@ export default function App() {
       id: 'welcome',
       role: 'bot',
       content:
-        '👋 Vanakkam / Hello Haridass! I am your Nexus CRM AI Assistant.\n\nI can help you with:\n• 📊 Real-time Sales & Pipeline Summaries\n• 🔍 Finding Customer and Lead Records\n• ⏰ Showing Pending & Overdue Follow-ups\n• 📝 Summarizing Customer Conversations & Notes\n• ➕ Creating and Updating Leads\n• ❓ Answering questions about CRM usage\n\nWhat would you like to explore?',
+        '👋 *வணக்கம் / Hello Haridass!* நான் Nexus CRM Real AI Assistant.\n\n• 🎙️ *குரல் & உரை (Voice + Text)*: தமிழில் அல்லது ஆங்கிலத்தில் பேசலாம் அல்லது டைப் செய்யலாம்.\n• 📊 *விற்பனை & ஃபாலோ-அப் அறிக்கைகள்*: நேரலை Supabase CRM கணக்கீடுகள்.\n• ➕ *நேரடி லீட் பதிவு (Automatic Lead Capture)*: எ.கா: "Add lead Ramesh phone 9884933079 company TechCorp".\n• 🎯 *வாடிக்கையாளர்களுக்கு புதிய ஆர்டர்கள்*: 1-Click Quotation, WhatsApp (+91 9884933079) & Gmail (haridass.gcl).\n\nநீங்கள் என்ன செய்ய விரும்புகிறீர்கள்?',
       time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -882,64 +890,174 @@ export default function App() {
 
   // Helper to extract a valid 10-digit Indian mobile number from any phone format
   // Handles multiple numbers, landlines, e.g. "04365-247002 / 9514177711", "04365247002919514177711", "+91 9884933079"
+  // Strictly ensures WhatsApp ONLY receives a valid 10-digit mobile starting with 6-9 (never 404!)
   function extractValidWhatsAppPhone(rawPhone?: string | null): string | null {
     if (!rawPhone) return null;
     const str = String(rawPhone).trim();
     if (!str) return null;
 
-    const digits = str.replace(/[^0-9]/g, '');
-
-    // 1. If exactly 12 digits starting with 91
-    if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
-      return digits;
+    // 1. Delimited parts search (/ , ; space -)
+    const parts = str.split(/[\/,;&|\s]+/).map((p) => p.trim()).filter(Boolean);
+    for (const part of parts) {
+      const d = part.replace(/\D/g, '');
+      if (d.length === 10 && /^[6-9]/.test(d)) return `91${d}`;
+      if (d.length === 12 && d.startsWith('91') && /^[6-9]/.test(d.slice(2))) return d;
+      if (d.length === 11 && d.startsWith('0') && /^[6-9]/.test(d.slice(1))) return `91${d.slice(1)}`;
     }
 
-    // 2. If exactly 11 digits starting with 0
-    if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
-      return `91${digits.slice(1)}`;
-    }
+    const digits = str.replace(/\D/g, '');
 
-    // 3. If exactly 10 digits starting with 6-9
+    // 2. Exact 10-digit mobile
     if (digits.length === 10 && /^[6-9]/.test(digits)) {
       return `91${digits}`;
     }
 
-    // 4. Split by delimiters (/ , ; space -)
-    const parts = str.split(/[\/,;&|\s-]+/).filter(Boolean);
-    for (const part of parts) {
-      const pDigits = part.replace(/[^0-9]/g, '');
-      if (pDigits.length === 10 && /^[6-9]/.test(pDigits)) {
-        return `91${pDigits}`;
+    // 3. Exact 12-digit with 91 prefix
+    if (digits.length === 12 && digits.startsWith('91')) {
+      if (/^[6-9]/.test(digits.slice(2))) {
+        return digits;
       }
-      if (pDigits.length === 12 && pDigits.startsWith('91') && /^[6-9]/.test(pDigits.slice(2))) {
-        return pDigits;
-      }
-      if (pDigits.length === 11 && pDigits.startsWith('0') && /^[6-9]/.test(pDigits.slice(1))) {
-        return `91${pDigits.slice(1)}`;
-      }
+      return null;
     }
 
-    // 5. If concatenated number ending with 91 + 10-digit mobile (e.g. 04365247002919514177711)
+    // 4. Exact 11-digit starting with 0
+    if (digits.length === 11 && digits.startsWith('0')) {
+      if (/^[6-9]/.test(digits.slice(1))) {
+        return `91${digits.slice(1)}`;
+      }
+      return null;
+    }
+
+    // 5. Concatenated numbers ending with 91 + 10-digit mobile (e.g. 04365247002919514177711)
     const endWith91 = digits.match(/91([6-9]\d{9})$/);
     if (endWith91 && endWith91[1]) {
       return `91${endWith91[1]}`;
     }
 
-    // 6. If concatenated number ending with 10-digit mobile
+    // 6. Concatenated numbers ending with 10-digit mobile
     const endWithMob = digits.match(/([6-9]\d{9})$/);
     if (endWithMob && endWithMob[1]) {
       return `91${endWithMob[1]}`;
     }
 
-    // 7. Fallback
-    if (digits.length === 10) {
-      return `91${digits}`;
-    }
-    if (digits.length === 12 && digits.startsWith('91')) {
-      return digits;
+    // 7. Concatenated numbers starting with 10-digit mobile (e.g. 951417771104365247002)
+    const startWithMob = digits.match(/^([6-9]\d{9})/);
+    if (startWithMob && startWithMob[1]) {
+      return `91${startWithMob[1]}`;
     }
 
     return null;
+  }
+
+  // Voice Input (Speech-to-Text via Web Speech API - 100% Free)
+  function toggleVoiceInput() {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError(
+        aiLang === 'ta'
+          ? '⚠️ உங்கள் உலாவியில் குரல் அறிதல் (Speech Recognition) ஆதரிக்கப்படவில்லை. Google Chrome அல்லது Microsoft Edge பயன்படுத்தவும்.'
+          : '⚠️ Speech Recognition is not supported in this browser. Please use Google Chrome or Microsoft Edge.'
+      );
+      return;
+    }
+
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      setIsListening(false);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = aiLang === 'ta' ? 'ta-IN' : 'en-IN';
+
+      recognition.onstart = () => {
+        setIsListening(true);
+      };
+
+      recognition.onresult = (event: any) => {
+        setIsListening(false);
+        const transcript = event.results?.[0]?.[0]?.transcript;
+        if (transcript) {
+          setAiInput(transcript);
+          handleAiSend(transcript);
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        console.warn('Speech recognition error:', event.error);
+        setIsListening(false);
+        if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          setError(
+            aiLang === 'ta'
+              ? `குரல் அறிதல் பிழை: ${event.error}. மைக்ரோஃபோன் அனுமதியை சரிபார்க்கவும்.`
+              : `Speech recognition error: ${event.error}. Please check microphone permissions.`
+          );
+        }
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch (err: any) {
+      console.error('Speech start error:', err);
+      setIsListening(false);
+      setError(`Cannot access microphone: ${err.message || 'Permission denied'}`);
+    }
+  }
+
+  // Voice Output (Text-to-Speech via Web Speech API - 100% Free)
+  function speakText(msgId: string, text: string) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setError('⚠️ Text-to-Speech not supported in this browser.');
+      return;
+    }
+
+    if (speakingMsgId === msgId) {
+      window.speechSynthesis.cancel();
+      setSpeakingMsgId(null);
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    // Clean markdown and symbols for natural voice reading
+    const cleanText = text
+      .replace(/[*#_`~]/g, '')
+      .replace(/[•👉👇🚨👤🏢📞✉️💼💰⚡📍✅💬📝🏆🔔📊⏰🗑️💡🧠]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!cleanText) return;
+
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    const hasTamil = /[\u0B80-\u0BFF]/.test(cleanText);
+    utterance.lang = hasTamil ? 'ta-IN' : (aiLang === 'ta' ? 'ta-IN' : 'en-IN');
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+
+    utterance.onstart = () => setSpeakingMsgId(msgId);
+    utterance.onend = () => setSpeakingMsgId(null);
+    utterance.onerror = () => setSpeakingMsgId(null);
+
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function toggleAiLang() {
+    setAiLang((prev) => {
+      const next = prev === 'ta' ? 'en' : 'ta';
+      setSuccess(next === 'ta' ? '🌐 தமிழ் மொழி தேர்வு செய்யப்பட்டது (Tamil Mode)' : '🌐 English language selected');
+      return next;
+    });
   }
 
   // WhatsApp Click-to-Chat & Outreach Automation
@@ -954,7 +1072,7 @@ export default function App() {
     const fullPhone = extractValidWhatsAppPhone(lead.phone);
     if (!fullPhone) {
       setError(
-        `⚠️ Cannot open WhatsApp for "${lead.phone}". This contact contains only a landline number or invalid mobile format. WhatsApp requires a valid 10-digit mobile number. Please call or email.`
+        `⚠️ "${lead.phone}" எண்ணிற்கு வாட்ஸ்அப் அனுப்ப முடியாது. இதில் Landline மட்டுமே உள்ளது. வாட்ஸ்அப்பிற்கு 10 இலக்க மொபைல் எண் தேவை. தயவுசெய்து Call அல்லது Gmail மூலம் தொடர்பு கொள்ளவும். (Only landline available. WhatsApp requires a 10-digit mobile number. Please call or email).`
       );
       return;
     }
@@ -1025,7 +1143,8 @@ export default function App() {
   }
 
   // ---------------------------------------------------------------------------
-  // AI CHATBOT ENGINE (In-Browser Instant Agent & WebLLM Support) - 100% BULLETPROOF
+  // REAL AI CONVERSATIONAL ENGINE (Bilingual Tamil & English, Text + Voice)
+  // Direct Live Supabase CRM Data, Automatic Lead Capture & Sales Reports
   // ---------------------------------------------------------------------------
   async function processAiQuery(query: string): Promise<AiMessage> {
     const qLower = String(query || '').toLowerCase().trim();
@@ -1033,8 +1152,233 @@ export default function App() {
     const id = String(Date.now() + Math.random());
     const currentLeads = Array.isArray(leads) ? leads : [];
     const currentTasks = Array.isArray(tasks) ? tasks : [];
+    const isTa = aiLang === 'ta' || /[\u0B80-\u0BFF]/.test(query) || qLower.includes('வணக்கம்') || qLower.includes('ஆர்டர்') || qLower.includes('சேர்');
 
-    // Health check / "not working" / Greeting Handler
+    // 0. AUTOMATIC LEAD CAPTURE (Natural Language & Voice Lead Creation)
+    // Matches: "Add lead Ramesh phone 9884933079 email ramesh@tech.com company TechCorp"
+    // Tamil: "ரமேஷ் லீட் சேர் போன் 9884933079 ஈமெயில் ramesh@gmail.com கம்பெனி ஏபிசி டெக்"
+    const isAddLeadIntent =
+      qLower.includes('add lead') ||
+      qLower.includes('create lead') ||
+      qLower.includes('new lead') ||
+      qLower.includes('save lead') ||
+      qLower.includes('insert lead') ||
+      qLower.includes('லீட் சேர்') ||
+      qLower.includes('புது லீட்') ||
+      qLower.includes('லீட் பதிவு') ||
+      qLower.includes('சேர் லீட்') ||
+      (qLower.includes('lead') && (qLower.includes('phone') || qLower.includes('email') || /\b[6-9]\d{9}\b/.test(qLower)));
+
+    if (isAddLeadIntent) {
+      // 1. Extract Phone (Mobile or Landline)
+      let extractedPhone = '';
+      const phoneMatch =
+        query.match(/(?:phone|mobile|cell|contact|போன்|எண்|மொபைல்)[:\s]*([+]?[0-9\s-]{10,15})/i) ||
+        query.match(/\b([6-9]\d{9})\b/);
+      if (phoneMatch) {
+        const d = phoneMatch[1].replace(/\D/g, '');
+        if (d.length >= 8) {
+          extractedPhone = formatDisplayPhone(d);
+        }
+      }
+
+      // 2. Extract Email
+      let extractedEmail = '';
+      const emailMatch = query.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+      if (emailMatch) {
+        extractedEmail = emailMatch[1].trim();
+      }
+
+      // MANDATORY RULE: Must have Phone (mobile/landline) OR Email
+      if (!extractedPhone && !extractedEmail) {
+        return {
+          id,
+          role: 'bot',
+          time,
+          content: isTa
+            ? `⚠️ *தொடர்பு எண் அல்லது மின்னஞ்சல் தேவை (Contact Required)*\n\nபுதிய லீட் சேர்க்க **மொபைல்/லேண்ட்லைன் எண்** அல்லது **மின்னஞ்சல் முகவரி** கட்டாயம் தேவை (Must have Phone or Email).\n\n💡 *குரல் அல்லது உரை உதாரணம்*:\n• "Add lead Ramesh phone 9884933079 email ramesh@tech.com company TechCorp"\n• "ரமேஷ் லீட் சேர் போன் 9884933079 கம்பெனி ஏபிசி டெக்"\n\nஅல்லது கீழே உள்ள பட்டனை கிளிக் செய்து 'Add Lead' படிவத்தை திறக்கவும்:`
+            : `⚠️ *Contact Required to Add Lead*\n\nCRM policy strictly requires at least a **Phone number (Mobile/Landline)** OR an **Email address** to create a lead.\n\n💡 *Example*:\n• "Add lead Ramesh phone 9884933079 email ramesh@tech.com company TechCorp"\n\nOr click below to open the manual Add Lead modal:`,
+          showAddLeadBtn: true,
+        };
+      }
+
+      // 3. Extract Name
+      let extractedName = '';
+      const nameMatch =
+        query.match(/(?:lead|named|name is|பெயர்|பெயர்:)\s+([A-Za-z\u0B80-\u0BFF]{2,25})/i) ||
+        query.match(/(?:add lead|create lead|new lead|லீட் சேர்|சேர் லீட்)\s+([A-Za-z\u0B80-\u0BFF]{2,25})/i);
+      if (nameMatch) {
+        extractedName = nameMatch[1].trim();
+      } else {
+        const words = query
+          .replace(/(add|create|new|lead|save|insert|phone|email|company|for|from|with|website|web|software|service|லீட்|சேர்|புது|புதிய|பதிவு)/gi, ' ')
+          .trim()
+          .split(/\s+/);
+        if (words.length > 0 && words[0].length >= 2) {
+          extractedName = words[0];
+        } else {
+          extractedName = 'New Prospect';
+        }
+      }
+
+      // 4. Extract Company
+      let extractedCompany = '';
+      const compMatch = query.match(/(?:company|from|firm|நிறுவனம்|கம்பெனி)[:\s]+([A-Za-z0-9\u0B80-\u0BFF\s.&-]{2,30}?)(?=(?:phone|email|for|with|service|மதிப்பு|$))/i);
+      if (compMatch) {
+        extractedCompany = compMatch[1].trim();
+      }
+
+      // 5. Extract Service Interest
+      let serviceInterest = 'Custom Web & Software Development';
+      const qText = query.toLowerCase();
+      if (qText.includes('billing') || qText.includes('pos')) serviceInterest = 'Billing SaaS & POS Solutions';
+      else if (qText.includes('cloud') || qText.includes('host') || qText.includes('aws')) serviceInterest = 'Cloud Architecture & Web Hosting';
+      else if (qText.includes('app') || qText.includes('mobile')) serviceInterest = 'Mobile Applications (Android/iOS)';
+      else if (qText.includes('digital') || qText.includes('marketing') || qText.includes('seo')) serviceInterest = 'Digital Growth & IT Infrastructure';
+      else if (qText.includes('ecommerce') || qText.includes('shop')) serviceInterest = 'E-Commerce Portals';
+      else if (qText.includes('erp') || qText.includes('crm')) serviceInterest = 'CRM & ERP Custom Software';
+
+      // 6. Extract Deal Value
+      let dealValue = 50000;
+      const valMatch = query.match(/(?:₹|rs\.?|inr)?\s*(\d+[\d,]*(?:\.\d+)?)\s*(k|lakh|lac)?/i);
+      if (valMatch) {
+        let rawVal = parseFloat(valMatch[1].replace(/,/g, ''));
+        if (valMatch[2]) {
+          const unit = valMatch[2].toLowerCase();
+          if (unit === 'k') rawVal *= 1000;
+          if (unit === 'lakh' || unit === 'lac') rawVal *= 100000;
+        }
+        if (rawVal >= 1000) dealValue = rawVal;
+      }
+
+      // Direct write to Supabase via backend API
+      try {
+        const payload = {
+          name: extractedName,
+          company: extractedCompany || 'Direct Prospect',
+          phone: extractedPhone || undefined,
+          email: extractedEmail || undefined,
+          serviceInterest,
+          serviceCategory: 'CUSTOM_SOFTWARE_WEB',
+          division: 'DIGITAL_SOLUTIONS',
+          source: 'WEBSITE',
+          status: 'NEW',
+          priority: 'NORMAL',
+          estimatedValue: dealValue,
+          dealValue: dealValue,
+          city: 'Tamil Nadu',
+        };
+
+        const r = await fetch(`${API}/leads`, {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify(payload),
+        });
+
+        if (r.ok) {
+          const createdLead = await r.json();
+          loadLeads();
+          loadPipelineLeads();
+
+          return {
+            id,
+            role: 'bot',
+            time,
+            content: isTa
+              ? `🎉 *புதிய லீட் வெற்றிகரமாக Supabase-ல் பதிவு செய்யப்பட்டது!*\n\n👤 *வாடிக்கையாளர்*: ${createdLead.name}\n🏢 *நிறுவனம்*: ${createdLead.company || 'Direct Prospect'}\n📞 *போன்*: ${formatDisplayPhone(createdLead.phone) || 'N/A'}\n✉️ *மின்னஞ்சல்*: ${createdLead.email || 'N/A'}\n💼 *பணி*: ${createdLead.serviceInterest}\n💰 *மதிப்பிடப்பட்ட மதிப்பு*: ₹${dealValue.toLocaleString('en-IN')}\n\n👇 *உடனடி நடவடிக்கைகள் (1-Click Actions)*:\n• "💬 WA" கிளிக் செய்து வாட்ஸ்அப் (+91 9884933079) அனுப்பலாம்\n• "✉️ Gmail" கிளிக் செய்து haridass.gcl@gmail.com மூலம் ப்ரொபோசல் அனுப்பலாம்\n• "📝 Give Order" கிளிக் செய்து புதிய Quotation தயார் செய்யலாம்!`
+              : `🎉 *New Lead Successfully Captured & Stored in Supabase!*\n\n👤 *Prospect*: ${createdLead.name}\n🏢 *Company*: ${createdLead.company || 'Direct Prospect'}\n📞 *Phone*: ${formatDisplayPhone(createdLead.phone) || 'N/A'}\n✉️ *Email*: ${createdLead.email || 'N/A'}\n💼 *Service*: ${createdLead.serviceInterest}\n💰 *Estimated Value*: ₹${dealValue.toLocaleString('en-IN')}\n\n👇 *Quick 1-Click Actions Available Below*:`,
+            leads: [createdLead],
+          };
+        } else {
+          const errData = await r.json().catch(() => ({}));
+          throw new Error(errData.error || 'Failed to create lead');
+        }
+      } catch (saveErr: any) {
+        console.error('Lead auto-capture error:', saveErr);
+        return {
+          id,
+          role: 'bot',
+          time,
+          content: isTa
+            ? `⚠️ லீட் பதிவு செய்வதில் சிக்கல்: ${saveErr.message || 'Error'}. Add Lead படிவத்தை பயன்படுத்தவும்.`
+            : `⚠️ Could not auto-save lead: ${saveErr.message || 'Error'}. Please use the Add Lead form.`,
+          showAddLeadBtn: true,
+        };
+      }
+    }
+
+    // 1. SALES & FOLLOW-UP COMPREHENSIVE REPORTS (Live Supabase CRM Data)
+    if (
+      qLower.includes('sales and follow-up reports') ||
+      qLower.includes('sales and follow up') ||
+      qLower.includes('sales report') ||
+      qLower.includes('follow-up report') ||
+      qLower.includes('follow up report') ||
+      qLower.includes('summary') ||
+      qLower.includes('sales') ||
+      qLower.includes('pipeline') ||
+      qLower.includes('revenue') ||
+      qLower.includes('stats') ||
+      qLower.includes('metrics') ||
+      qLower.includes('how many leads') ||
+      qLower.includes('performance') ||
+      qLower.includes('விற்பனை அறிக்கை') ||
+      qLower.includes('விற்பனை') ||
+      qLower.includes('சுருக்கம்') ||
+      qLower.includes('பைப்லைன்') ||
+      qLower.includes('அறிக்கை')
+    ) {
+      const activeTotal = totalLeads || currentLeads.length;
+      const activeValue =
+        totalPipelineValue ||
+        currentLeads.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0);
+      const highCount = priorityCounts?.HIGH ?? currentLeads.filter((l) => l.priority === 'HIGH').length;
+      const wonCount = stageCounts?.WON ?? currentLeads.filter((l) => l.status === 'WON').length;
+      const wonLeads = currentLeads.filter((l) => l.status === 'WON');
+      const wonValue = wonLeads.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0);
+      const winRate = activeTotal > 0 ? ((wonCount / activeTotal) * 100).toFixed(1) : '0';
+
+      const pendingTasks = currentTasks.filter((t) => t.status !== 'COMPLETED');
+      const overdueTasks = pendingTasks.filter((t) => new Date(t.dueAt).getTime() < Date.now());
+
+      const topFollowups = currentLeads
+        .filter((l) => l.status === 'PROPOSAL' || l.status === 'QUALIFIED' || l.priority === 'HIGH')
+        .slice(0, 4);
+
+      if (isTa) {
+        return {
+          id,
+          role: 'bot',
+          time,
+          content: `📊 *Nexus Creative CRM - விரிவான விற்பனை & ஃபாலோ-அப் அறிக்கை (Live Sales & Follow-up Report)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n💰 *பைப்லைன் & வருவாய் நிலவரம்*:\n• *மொத்த பைப்லைன் மதிப்பு*: ₹${activeValue.toLocaleString('en-IN')}\n• *வெற்றிபெற்ற விற்பனை (Won Revenue)*: ₹${wonValue.toLocaleString('en-IN')} (${wonCount} டீல்கள்)\n• *வெற்றி விகிதம் (Win Rate)*: ${winRate}%\n• *மொத்த வாடிக்கையாளர்கள் (Total Leads)*: ${activeTotal} leads\n• *🔥 உயர் முன்னுரிமை டீல்கள் (High Priority)*: ${highCount}\n\n⏰ *ஃபாலோ-அப் & பணிகள் நிலவரம்*:\n• *நிலுவை பணிகள் (Pending Tasks)*: ${pendingTasks.length}\n• *🚨 காலம் கடந்தவை (Overdue)*: ${overdueTasks.length}\n\n👇 *உடனடி ஃபாலோ-அப் மற்றும் புதிய ஆர்டர்களுக்கு தயாராக உள்ள வாடிக்கையாளர்கள்*:`,
+          metrics: {
+            total: activeTotal,
+            value: activeValue,
+            highPriority: highCount,
+            won: wonCount,
+          },
+          leads: topFollowups.length > 0 ? topFollowups : currentLeads.slice(0, 4),
+          tasks: overdueTasks.length > 0 ? overdueTasks.slice(0, 3) : pendingTasks.slice(0, 3),
+        };
+      } else {
+        return {
+          id,
+          role: 'bot',
+          time,
+          content: `📊 *Nexus Creative CRM - Executive Sales & Follow-up Report*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n💰 *Pipeline & Revenue Analytics*:\n• *Total Pipeline Value*: ₹${activeValue.toLocaleString('en-IN')}\n• *Won Revenue*: ₹${wonValue.toLocaleString('en-IN')} (${wonCount} deals won)\n• *Win Rate*: ${winRate}%\n• *Total Database Leads*: ${activeTotal} leads\n• *🔥 High Priority Deals*: ${highCount}\n\n⏰ *Tasks & Follow-up Summary*:\n• *Pending Follow-ups*: ${pendingTasks.length}\n• *🚨 Overdue Reminders*: ${overdueTasks.length}\n\n👇 *High-Impact Deals Ready for Action & Order Placement*:`,
+          metrics: {
+            total: activeTotal,
+            value: activeValue,
+            highPriority: highCount,
+            won: wonCount,
+          },
+          leads: topFollowups.length > 0 ? topFollowups : currentLeads.slice(0, 4),
+          tasks: overdueTasks.length > 0 ? overdueTasks.slice(0, 3) : pendingTasks.slice(0, 3),
+        };
+      }
+    }
+
+    // 2. Health check / Greeting Handler
     if (
       qLower.includes('not working') ||
       qLower.includes('not work') ||
@@ -1054,12 +1398,14 @@ export default function App() {
         id,
         role: 'bot',
         time,
-        content: `👋 *வணக்கம் / Hello Haridass!* \nNexus CRM AI Assistant முழுமையாக ஆன்லைனில் இயங்குகிறது (100% Online & Active).\n\nநீங்க செய்யக்கூடிய முக்கிய பணிகள்:\n• 🎯 *"Follow-up Clients & Orders"* – ஃபாலோ-அப் வாடிக்கையாளர்களுக்கு புதிய ஆர்டர்கள் தயார் செய்ய\n• 📊 *"Sales Summary"* – மொத்த விற்பனை மற்றும் பைப்லைன் மதிப்பு பார்க்க\n• ⏰ *"Pending Tasks"* – நிலுவையில் உள்ள அழைப்புகள் மற்றும் ஃபாலோ-அப்கள்\n• 💬 *"WhatsApp Help"* – +91 9884933079 மூலம் வாடிக்கையாளர்களுக்கு வாட்ஸ்அப் அனுப்ப\n• ✉️ *"Gmail Guide"* – haridass.gcl@gmail.com மூலம் ப்ரொபோசல் அனுப்ப\n\nகீழே உள்ள வாடிக்கையாளர்களுக்கு உடனே ஆர்டர் கொடுக்க "📝 Give Order" அல்லது வாட்ஸ்அப் செய்ய "💬 WA" கிளிக் செய்யவும்:`,
+        content: isTa
+          ? `👋 *வணக்கம் ஹரிதாஸ்!* \nNexus CRM AI Assistant முழுமையாக ஆன்லைனில் இயங்குகிறது (100% Online & Active).\n\nநீங்க செய்யக்கூடிய முக்கிய பணிகள்:\n• 🎙️ *குரல் வழி பயன்பாடு*: மைக்ரோஃபோன் (🎙️) கிளிக் செய்து பேசலாம்!\n• ➕ *"Add lead [பெயர்] [போன்]"* – தானாக லீட் பதிவு செய்ய\n• 🎯 *"Follow-up Clients & Orders"* – ஃபாலோ-அப் வாடிக்கையாளர்களுக்கு புதிய ஆர்டர்கள் தயார் செய்ய\n• 📊 *"Sales Summary"* – நேரலை விற்பனை & பைப்லைன் அறிக்கை\n• 💬 *"WhatsApp Help"* – +91 9884933079 மூலம் வாட்ஸ்அப் அனுப்ப\n• ✉️ *"Gmail Guide"* – haridass.gcl@gmail.com மூலம் ப்ரொபோசல் அனுப்ப\n\nகீழே உள்ள வாடிக்கையாளர்களுக்கு உடனே ஆர்டர் கொடுக்க "📝 Give Order" அல்லது வாட்ஸ்அப் செய்ய "💬 WA" கிளிக் செய்யவும்:`
+          : `👋 *Hello Haridass!* \nNexus CRM AI Assistant is 100% Online & Ready.\n\nKey Capabilities:\n• 🎙️ *Voice + Text*: Click the microphone (🎙️) to speak in Tamil or English!\n• ➕ *"Add lead [name] [phone]"* – Instant conversational lead capture\n• 🎯 *"Follow-up Clients & Orders"* – Ready proposals & new orders\n• 📊 *"Sales Summary"* – Real-time Supabase CRM analytics\n• 💬 *"WhatsApp"* – Direct outreach from +91 9884933079\n• ✉️ *"Gmail"* – Proposals from haridass.gcl@gmail.com`,
         leads: displayLeads,
       };
     }
 
-    // 0. Follow-up Clients & Give New Orders
+    // 3. Follow-up Clients & Give New Orders
     if (
       qLower.includes('new order') ||
       qLower.includes('give the new ordes') ||
@@ -1098,7 +1444,9 @@ export default function App() {
           id,
           role: 'bot',
           time,
-          content: `📦 *${targetLead.name} நிறுவனத்திற்கு புதிய ஆர்டர் & ப்ரொபோசல் தயார்!*\n🏢 *நிறுவனம்*: ${targetLead.company || 'நேரடி வாடிக்கையாளர்'}\n• 💼 *பணி*: ${targetLead.serviceInterest || 'Custom Web & Software Development'}\n• 📞 *வாட்ஸ்அப் எண்*: ${targetLead.phone || 'N/A'}\n• ✉️ *மின்னஞ்சல்*: ${targetLead.email || 'N/A'}\n• 💰 *அடிப்படைத் தொகை*: ₹${estVal.toLocaleString('en-IN')}\n• 🏛️ *GST (18%)*: ₹${gst.toLocaleString('en-IN')}\n• 💳 *மொத்த ஆர்டர் மதிப்பு*: ₹${totalVal.toLocaleString('en-IN')}\n\n👇 *அடுத்த கட்ட நடவடிக்கைகள்*:\n1. கீழே உள்ள **"📝 Give Order"** கிளிக் செய்து அதிகாரப்பூர்வ Quotation மற்றும் GST Invoice உருவாக்கலாம்.\n2. **"💬 WA"** கிளிக் செய்து உங்களின் வாட்ஸ்அப் (+91 9884933079) மூலமாக கிளையண்டிற்கு அனுப்பலாம்.\n3. **"✉️ Gmail"** கிளிக் செய்து haridass.gcl@gmail.com மூலம் ப்ரொபோசல் அனுப்பலாம்.\n4. **"🏆 Won"** கிளிக் செய்து டீலை வெற்றிபெற்றதாக மாற்றலாம்!`,
+          content: isTa
+            ? `📦 *${targetLead.name} நிறுவனத்திற்கு புதிய ஆர்டர் & ப்ரொபோசல் தயார்!*\n🏢 *நிறுவனம்*: ${targetLead.company || 'நேரடி வாடிக்கையாளர்'}\n• 💼 *பணி*: ${targetLead.serviceInterest || 'Custom Web & Software Development'}\n• 📞 *வாட்ஸ்அப் எண்*: ${formatDisplayPhone(targetLead.phone) || 'N/A'}\n• ✉️ *மின்னஞ்சல்*: ${targetLead.email || 'N/A'}\n• 💰 *அடிப்படைத் தொகை*: ₹${estVal.toLocaleString('en-IN')}\n• 🏛️ *GST (18%)*: ₹${gst.toLocaleString('en-IN')}\n• 💳 *மொத்த ஆர்டர் மதிப்பு*: ₹${totalVal.toLocaleString('en-IN')}\n\n👇 *அடுத்த கட்ட நடவடிக்கைகள்*:\n1. கீழே உள்ள **"📝 Give Order"** கிளிக் செய்து அதிகாரப்பூர்வ Quotation மற்றும் GST Invoice உருவாக்கலாம்.\n2. **"💬 WA"** கிளிக் செய்து உங்களின் வாட்ஸ்அப் (+91 9884933079) மூலமாக கிளையண்டிற்கு அனுப்பலாம்.\n3. **"✉️ Gmail"** கிளிக் செய்து haridass.gcl@gmail.com மூலம் ப்ரொபோசல் அனுப்பலாம்.\n4. **"🏆 Won"** கிளிக் செய்து டீலை வெற்றிபெற்றதாக மாற்றலாம்!`
+            : `📦 *New Order & Proposal Prepared for ${targetLead.name}!*\n🏢 *Company*: ${targetLead.company || 'Direct Client'}\n• 💼 *Service*: ${targetLead.serviceInterest || 'Custom Web & Software Development'}\n• 📞 *Phone*: ${formatDisplayPhone(targetLead.phone) || 'N/A'}\n• ✉️ *Email*: ${targetLead.email || 'N/A'}\n• 💰 *Base Amount*: ₹${estVal.toLocaleString('en-IN')}\n• 🏛️ *GST (18%)*: ₹${gst.toLocaleString('en-IN')}\n• 💳 *Total Deal Value*: ₹${totalVal.toLocaleString('en-IN')}\n\n👇 *Next Actions*: Click "📝 Give Order" below to generate quotation or "💬 WA" to message client.`,
           leads: [targetLead],
         };
       }
@@ -1117,51 +1465,14 @@ export default function App() {
         id,
         role: 'bot',
         time,
-        content: `🎯 *ஃபாலோ-அப் வாடிக்கையாளர்கள் & புதிய ஆர்டர்கள் (Follow-up Clients for New Orders)*\n\nபுதிய ஆர்டர் இறுதி செய்ய தயாராக உள்ள ${followUpClients.length || currentLeads.length} வாடிக்கையாளர்கள் கண்டறியப்பட்டுள்ளனர்!\n\n• அனைத்து வாடிக்கையாளர்களுக்கும் உங்களின் வாட்ஸ்அப் (+91 9884933079) நேரடி மெசேஜிங் வசதி உள்ளது.\n• haridass.gcl@gmail.com மூலம் நேரடி ஜிமெயில் ப்ரொபோசல் அனுப்பலாம்.\n• கீழே உள்ள எந்த வாடிக்கையாளருக்கும் **"📝 Give Order"** கிளிக் செய்து உடனடி கொட்டேஷன் / புதிய ஆர்டர் உருவாக்கலாம்:`,
+        content: isTa
+          ? `🎯 *ஃபாலோ-அப் வாடிக்கையாளர்கள் & புதிய ஆர்டர்கள் (Follow-up Clients for New Orders)*\n\nபுதிய ஆர்டர் இறுதி செய்ய தயாராக உள்ள ${followUpClients.length || currentLeads.length} வாடிக்கையாளர்கள் கண்டறியப்பட்டுள்ளனர்!\n\n• அனைத்து வாடிக்கையாளர்களுக்கும் உங்களின் வாட்ஸ்அப் (+91 9884933079) நேரடி மெசேஜிங் வசதி உள்ளது.\n• haridass.gcl@gmail.com மூலம் நேரடி ஜிமெயில் ப்ரொபோசல் அனுப்பலாம்.\n• கீழே உள்ள எந்த வாடிக்கையாளருக்கும் **"📝 Give Order"** கிளிக் செய்து உடனடி கொட்டேஷன் / புதிய ஆர்டர் உருவாக்கலாம்:`
+          : `🎯 *Follow-up Clients Ready for New Orders*\n\nFound ${followUpClients.length || currentLeads.length} prospects in active stages!\n\n• Verified WhatsApp (+91 9884933079) outreach ready.\n• Verified Gmail (haridass.gcl@gmail.com) proposal composer ready.\n• Click **"📝 Give Order"** below to generate instant quotation:`,
         leads: displayList,
       };
     }
 
-    // 1. Sales & Pipeline Summary
-    if (
-      qLower.includes('summary') ||
-      qLower.includes('sales') ||
-      qLower.includes('pipeline') ||
-      qLower.includes('revenue') ||
-      qLower.includes('stats') ||
-      qLower.includes('metrics') ||
-      qLower.includes('how many leads') ||
-      qLower.includes('performance') ||
-      qLower.includes('விற்பனை') ||
-      qLower.includes('சுருக்கம்') ||
-      qLower.includes('மதிப்பு') ||
-      qLower.includes('பைப்லைன்')
-    ) {
-      const activeTotal = totalLeads || currentLeads.length;
-      const activeValue =
-        totalPipelineValue ||
-        currentLeads.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0);
-      const highCount = priorityCounts?.HIGH ?? currentLeads.filter((l) => l.priority === 'HIGH').length;
-      const lowCount = priorityCounts?.LOW ?? currentLeads.filter((l) => l.priority === 'LOW').length;
-      const wonCount = stageCounts?.WON ?? currentLeads.filter((l) => l.status === 'WON').length;
-      const propCount = stageCounts?.PROPOSAL ?? currentLeads.filter((l) => l.status === 'PROPOSAL').length;
-      const qualCount = stageCounts?.QUALIFIED ?? currentLeads.filter((l) => l.status === 'QUALIFIED').length;
-
-      return {
-        id,
-        role: 'bot',
-        time,
-        content: `📊 *Nexus Creative CRM - விற்பனை & பைப்லைன் சுருக்கம் (Sales Summary)*\n\n• 💰 *மொத்த பைப்லைன் மதிப்பு*: ₹${activeValue.toLocaleString('en-IN')}\n• 👥 *மொத்த வாடிக்கையாளர்கள் / லீட்ஸ்*: ${activeTotal.toLocaleString('en-IN')} leads\n• 🔥 *உயர் முன்னுரிமை டீல்கள் (High Priority)*: ${highCount.toLocaleString('en-IN')}\n• 🟢 *குறைந்த முன்னுரிமை / போன் உள்ளவை (Low Priority)*: ${lowCount.toLocaleString('en-IN')}\n• 🏆 *வெற்றிபெற்ற கணக்குகள் (Won Accounts)*: ${wonCount.toLocaleString('en-IN')}\n• 📋 *அனுப்பப்பட்ட ப்ரொபோசல்கள் (Proposals)*: ${propCount.toLocaleString('en-IN')}\n• ⚡ *தகுதியான டீல்கள் (Qualified)*: ${qualCount.toLocaleString('en-IN')}\n\nஅனைத்து கணக்கீடுகளும் Supabase PostgreSQL உடன் நேரடியாக ஒத்திசைக்கப்பட்டுள்ளன.`,
-        metrics: {
-          total: activeTotal,
-          value: activeValue,
-          highPriority: highCount,
-          won: wonCount,
-        },
-      };
-    }
-
-    // 2. Pending Follow-ups and Reminders
+    // 4. Pending Follow-ups and Reminders
     if (
       qLower.includes('follow') ||
       qLower.includes('pending') ||
@@ -1179,8 +1490,9 @@ export default function App() {
           id,
           role: 'bot',
           time,
-          content:
-            '✅ *அனைத்து பணிகளும் முடிந்துவிட்டது! (All Caught Up)*\n\nதற்போது உங்களுக்கு எந்த நிலுவை பணிகளும் இல்லை. நீங்கள் எந்த நேரத்திலும் "Follow-ups" பக்கத்தில் புதிய பணியை அட்டவணைப்படுத்தலாம்.',
+          content: isTa
+            ? '✅ *அனைத்து பணிகளும் முடிந்துவிட்டது! (All Caught Up)*\n\nதற்போது உங்களுக்கு எந்த நிலுவை பணிகளும் இல்லை. நீங்கள் எந்த நேரத்திலும் "Follow-ups" பக்கத்தில் புதிய பணியை அட்டவணைப்படுத்தலாம்.'
+            : '✅ *All Caught Up!*\n\nNo pending tasks currently recorded in Supabase. You can schedule new tasks anytime.',
         };
       }
       const overdue = pending.filter((t) => new Date(t.dueAt).getTime() < Date.now());
@@ -1188,12 +1500,14 @@ export default function App() {
         id,
         role: 'bot',
         time,
-        content: `⏰ *நிலுவையில் உள்ள ஃபாலோ-அப்கள் & நினைவூட்டல்கள்*\n\nஉங்களுக்கு ${pending.length} நிலுவை பணிகள் உள்ளன${overdue.length ? ` (${overdue.length} காலம் கடந்தவை)` : ''}. முக்கிய பணிகள் கீழே:`,
+        content: isTa
+          ? `⏰ *நிலுவையில் உள்ள ஃபாலோ-அப்கள் & நினைவூட்டல்கள்*\n\nஉங்களுக்கு ${pending.length} நிலுவை பணிகள் உள்ளன${overdue.length ? ` (${overdue.length} காலம் கடந்தவை)` : ''}. முக்கிய பணிகள் கீழே:`
+          : `⏰ *Pending Follow-ups & Reminders*\n\nYou have ${pending.length} pending tasks (${overdue.length} overdue). Active tasks below:`,
         tasks: pending.slice(0, 4),
       };
     }
 
-    // 3. Summarize Customer Conversations & Notes
+    // 5. Summarize Customer Conversations & Notes
     if (
       qLower.includes('summarize') ||
       qLower.includes('notes') ||
@@ -1207,8 +1521,9 @@ export default function App() {
           id,
           role: 'bot',
           time,
-          content:
-            '📝 *Customer Conversations Summary*\n\nNo detailed customer conversation notes recorded yet. When adding or editing leads, enter conversation highlights in the "Notes" field to generate AI summaries here!',
+          content: isTa
+            ? '📝 *வாடிக்கையாளர் குறிப்புகள் சுருக்கம் (Notes Summary)*\n\nஇன்னும் வாடிக்கையாளர் குறிப்புகள் பதிவு செய்யப்படவில்லை. லீட் விவரங்களில் Notes உள்ளிடும்போது இங்கு AI சுருக்கம் பெறலாம்!'
+            : '📝 *Customer Conversations Summary*\n\nNo detailed customer conversation notes recorded yet. Add notes to leads to see summaries here!',
         };
       }
       const highlights = leadsWithNotes
@@ -1223,40 +1538,13 @@ export default function App() {
         id,
         role: 'bot',
         time,
-        content: `📝 *Executive Summary of Customer Inquiries & Notes*\n\n${highlights}\n\n💡 *Key Takeaway*: Prospects are primarily interested in custom web applications, billing software, and cloud hosting.`,
+        content: isTa
+          ? `📝 *வாடிக்கையாளர் குறிப்புகள் சுருக்கம்*\n\n${highlights}\n\n💡 *முக்கிய விருப்பங்கள்*: வாடிக்கையாளர்கள் பெரும்பாலும் Custom Web Development, Billing SaaS மற்றும் Cloud Hosting சேவைகளில் அதிக ஆர்வம் காட்டுகின்றனர்.`
+          : `📝 *Executive Summary of Customer Inquiries & Notes*\n\n${highlights}\n\n💡 *Key Takeaway*: Prospects are primarily interested in custom web applications, billing software, and cloud architecture.`,
       };
     }
 
-    // 4. Create and Update Leads
-    if (qLower.includes('create lead') || qLower.includes('add lead') || qLower.includes('new lead')) {
-      return {
-        id,
-        role: 'bot',
-        time,
-        content:
-          '➕ *Create New Lead*\n\nClick the button below to open the Add Lead modal. You can enter prospect name, company, verified phone, and choose from our 7 service categories.',
-        showAddLeadBtn: true,
-      };
-    }
-
-    // Status updates via chat
-    if (qLower.includes('move to') || qLower.includes('change status') || qLower.includes('mark as')) {
-      const matchedStage = PIPELINE_STAGES.find((st) => qLower.includes(st.toLowerCase()));
-      if (matchedStage) {
-        const matchedLead = currentLeads.find((l) => qLower.includes(String(l.name || '').toLowerCase()));
-        if (matchedLead) {
-          updateLeadStatus(matchedLead.id, matchedStage);
-          return {
-            id,
-            role: 'bot',
-            time,
-            content: `✅ *Lead Status Updated!*\n\nMoved *${matchedLead.name}* (${matchedLead.company || 'Direct'}) to stage *${matchedStage}* in your Sales Pipeline.`,
-          };
-        }
-      }
-    }
-
-    // 5. Find Customer / Lead Records
+    // 6. Find Customer / Lead Records
     const cleanSearch = qLower
       .replace(/^(find|search|lookup|who is|show me|get|customer|lead)\s+/i, '')
       .replace(/\s+(details|record|info|phone|email)$/i, '')
@@ -1277,23 +1565,15 @@ export default function App() {
           id,
           role: 'bot',
           time,
-          content: `🔍 *Found ${matchedLeads.length} Matching Lead(s)* for "${cleanSearch}":\n\nYou can directly chat on WhatsApp, open Gmail proposal, or send owner alerts below:`,
+          content: isTa
+            ? `🔍 *"${cleanSearch}" தேடலில் ${matchedLeads.length} வாடிக்கையாளர்கள் கண்டறியப்பட்டுள்ளனர்*:\n\nநேரடியாக WhatsApp, Gmail அல்லது New Order உருவாக்க கீழே உள்ள பட்டன்களை பயன்படுத்தவும்:`
+            : `🔍 *Found ${matchedLeads.length} Matching Lead(s)* for "${cleanSearch}":`,
           leads: matchedLeads.slice(0, 3),
         };
       }
     }
 
-    // 6. Answer Questions about CRM Usage
-    if (qLower.includes('excel') || qLower.includes('bulk') || qLower.includes('upload') || qLower.includes('import')) {
-      return {
-        id,
-        role: 'bot',
-        time,
-        content:
-          '📁 *How to Bulk Import Leads via Excel*:\n\n1. Go to "All Leads" in the left menu.\n2. Click the "Bulk Upload" button in the top toolbar.\n3. Select your .xlsx, .xls, or .csv file.\n4. If your workbook contains multiple sheets, click the sheet tab you wish to import.\n5. Click "Upload All Leads" to automatically validate phones and import them into Supabase!',
-      };
-    }
-
+    // 7. Answer Questions about CRM Usage (WhatsApp, Gmail, Excel, etc.)
     if (qLower.includes('whatsapp') || qLower.includes('wa') || qLower.includes('வாட்ஸ்அப்') || qLower.includes('message')) {
       return {
         id,
@@ -1310,27 +1590,17 @@ export default function App() {
         role: 'bot',
         time,
         content:
-          '✉️ *Gmail Web Composer Integration (haridass.gcl@gmail.com)*:\n\n• *இணைக்கப்பட்ட கணக்கு*: haridass.gcl@gmail.com.\n• வாடிக்கையாளர் வரிசையில் "✉️ Gmail" கிளிக் செய்தால் கூகுள் ஜிமெயில் கம்போசர் புதிய விண்டோவில் திறக்கும்.\n• பெறுநர் முகவரி, ப்ரொபோசல் தலைப்பு, மற்றும் ஹரிதாஸ் R (+91 9884933079) கையொப்பம் தானாகவே நிரப்பப்பட்டிருக்கும்!',
+          '✉️ *Gmail Web Composer Integration (haridass.gcl@gmail.com)*:\n\n• *இணைக்கப்பட்ட கணக்கு*: haridass.gcl@gmail.com.\n• வாடிக்கையாளர் வரிசையில் "✉️ Gmail" கிளிக் செய்தால் கூகுள் ஜிமெயில் கம்போசர் புதிய விண்டோவில் திறக்கும்.\n• பெறுநர் முகவரி, ப்ரொபோசல் தலைப்பு, மற்றும் ஹரிதாஸ் R (+91 9884933079) கையொப்பம் www.nexuscreative.site உடன் தானாகவே நிரப்பப்பட்டிருக்கும்!',
       };
     }
 
-    if (qLower.includes('pipeline') || qLower.includes('kanban') || qLower.includes('drag') || qLower.includes('பைப்லைன்')) {
+    if (qLower.includes('excel') || qLower.includes('bulk') || qLower.includes('upload') || qLower.includes('import')) {
       return {
         id,
         role: 'bot',
         time,
         content:
-          '🔄 *விற்பனை பைப்லைன் பயன்பாடு (Sales Pipeline Kanban)*:\n\n1. இடது மெனுவில் "Sales Pipeline" திறக்கவும்.\n2. கார்டுகளை இழுத்து அடுத்த நிலைக்கு நகர்த்தலாம் (NEW ➔ CONTACTED ➔ QUALIFIED ➔ PROPOSAL ➔ WON).\n3. அல்லது கார்டின் கீழே உள்ள பட்டனை கிளிக் செய்து நிலையை மாற்றலாம்.\n4. ஒவ்வொரு ஸ்டேஜிலும் 60 கார்டுகளுக்கு மேல் பார்க்க "+ Load more" கிளிக் செய்யவும்.',
-      };
-    }
-
-    if (qLower.includes('delete') || qLower.includes('clean') || qLower.includes('நீக்கு')) {
-      return {
-        id,
-        role: 'bot',
-        time,
-        content:
-          '🗑️ *மொத்தமாக நீக்குதல் & தொடர்பு எண் சரிபார்த்தல்*:\n\n• குறிப்பிட்ட லீட்களை நீக்க: வலதுபுற செக்பாக்ஸ்களை தேர்வு செய்து மேலே உள்ள "Bulk Delete" கிளிக் செய்யவும்.\n• போன் எண் (மொபைல்/லேண்ட்லைன்) மற்றும் மின்னஞ்சல் இரண்டுமே இல்லாத வெற்று லீட்களை நீக்க: All Leads பக்கத்தில் உள்ள "Clean Missing Contact" பட்டனை அழுத்தவும்.\n• மொபைல்/லேண்ட்லைன் எண் அல்லது ஈமெயில் உள்ள லீட்கள் மட்டுமே சி.ஆர்.எம்மில் சேர்க்கப்படும்.',
+          '📁 *How to Bulk Import Leads via Excel*:\n\n1. Go to "All Leads" in the left menu.\n2. Click the "Bulk Upload" button in the top toolbar.\n3. Select your .xlsx, .xls, or .csv file.\n4. If your workbook contains multiple sheets, click the sheet tab you wish to import.\n5. Click "Upload All Leads" to automatically validate phones and import them into Supabase!\n• மொபைல்/லேண்ட்லைன் எண் அல்லது ஈமெயில் உள்ள வரிகள் மட்டுமே சேர்க்கப்படும்.',
       };
     }
 
@@ -1339,8 +1609,9 @@ export default function App() {
       id,
       role: 'bot',
       time,
-      content:
-        '💡 *Nexus CRM AI Assistant* - நீங்கள் கேட்கக்கூடிய சில முக்கிய கேள்விகள்:\n\n• *"Find follow-up clients & give new orders"* (ஃபாலோ-அப் வாடிக்கையாளர்களுக்கு புதிய ஆர்டர் கொடுக்க)\n• *"Provide sales summary"* (மொத்த விற்பனை மற்றும் பைப்லைன் மதிப்பு பார்க்க)\n• *"Show pending follow-ups"* (இன்றைய அழைப்புகள் மற்றும் நிலுவை பணிகள்)\n• *"Find lead [பெயர்/எண்]"* (வாடிக்கையாளரை உடனே தேட மற்றும் 1-Click WhatsApp)\n• *"Summarize customer conversations"* (வாடிக்கையாளர் குறிப்புகள் சுருக்கம்)\n• *"Create lead"* (புதிய லீட் சேர்க்க)\n• *"WhatsApp automation from 9884933079"* (வாட்ஸ்அப் உதவி)',
+      content: isTa
+        ? '💡 *Nexus CRM AI Assistant* - நீங்கள் கேட்கக்கூடிய சில முக்கிய கேள்விகள்:\n\n• *"Add lead Ramesh phone 9884933079"* (புதிய லீட் உடனே பதிவு செய்ய)\n• *"Find follow-up clients & give new orders"* (வாடிக்கையாளர்களுக்கு புதிய ஆர்டர் கொடுக்க)\n• *"Sales and follow-up reports"* (மொத்த விற்பனை மற்றும் பைப்லைன் மதிப்பு பார்க்க)\n• *"Show pending follow-ups"* (இன்றைய அழைப்புகள் மற்றும் நிலுவை பணிகள்)\n• *"Find lead [பெயர்/எண்]"* (வாடிக்கையாளரை உடனே தேட மற்றும் 1-Click WhatsApp)\n• *"Summarize customer conversations"* (வாடிக்கையாளர் குறிப்புகள் சுருக்கம்)\n• 🎙️ மைக்ரோஃபோன் கிளிக் செய்து தமிழில் பேசலாம்!'
+        : '💡 *Nexus CRM AI Assistant* - Quick commands you can run:\n\n• *"Add lead Ramesh phone 9884933079"* (Auto lead capture)\n• *"Find follow-up clients & give new orders"* (Prepare orders)\n• *"Sales and follow-up reports"* (Comprehensive Supabase CRM analytics)\n• *"Show pending follow-ups"* (Today\'s tasks and calls)\n• *"Find lead [name/number]"* (Instant lookup & 1-click WhatsApp)\n• 🎙️ Click the mic button to speak in Tamil or English!',
     };
   }
 
@@ -2482,6 +2753,15 @@ export default function App() {
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="ai-lang-toggle"
+                      onClick={toggleAiLang}
+                      title="Switch between Tamil and English"
+                      style={{ padding: '6px 12px', fontSize: '12px' }}
+                    >
+                      {aiLang === 'ta' ? '🌐 தமிழ் (Tamil)' : '🌐 English'}
+                    </button>
                     <span className="status-pill live">⚡ ONLINE & ACTIVE</span>
                     <button
                       type="button"
@@ -2529,49 +2809,99 @@ export default function App() {
 
                 {/* Quick Action Chips in Workspace */}
                 <div className="ai-chips" style={{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px' }}>
-                  <button
-                    type="button"
-                    className="ai-chip"
-                    style={{ background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe', fontWeight: 700 }}
-                    onClick={() => handleAiSend('find lead for follow up client give the new orders')}
-                  >
-                    🎯 Follow-up Clients & Orders
-                  </button>
-                  <button
-                    type="button"
-                    className="ai-chip"
-                    onClick={() => handleAiSend('Provide sales and CRM summary')}
-                  >
-                    📊 Sales Summary
-                  </button>
-                  <button
-                    type="button"
-                    className="ai-chip"
-                    onClick={() => handleAiSend('Show pending follow-ups')}
-                  >
-                    ⏰ Pending Follow-ups
-                  </button>
-                  <button
-                    type="button"
-                    className="ai-chip"
-                    onClick={() => handleAiSend('How does WhatsApp automation send to clients from 9884933079?')}
-                  >
-                    💬 WhatsApp from 9884933079
-                  </button>
-                  <button
-                    type="button"
-                    className="ai-chip"
-                    onClick={() => handleAiSend('How does Gmail send to clients from haridass.gcl@gmail.com?')}
-                  >
-                    ✉️ Gmail from haridass.gcl
-                  </button>
-                  <button
-                    type="button"
-                    className="ai-chip"
-                    onClick={() => handleAiSend('Summarize customer conversations')}
-                  >
-                    📝 Notes Summary
-                  </button>
+                  {aiLang === 'ta' ? (
+                    <>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        style={{ background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe', fontWeight: 700 }}
+                        onClick={() => handleAiSend('find lead for follow up client give the new orders')}
+                      >
+                        🎯 ஃபாலோ-அப் & புதிய ஆர்டர்கள்
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        onClick={() => handleAiSend('sales and follow-up reports')}
+                      >
+                        📊 விற்பனை & பைப்லைன் அறிக்கை
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        onClick={() => handleAiSend('show pending follow-ups')}
+                      >
+                        ⏰ நிலுவை பணிகள்
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        onClick={() => handleAiSend('create lead')}
+                      >
+                        ➕ புதிய லீட் சேர்க்க
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        onClick={() => handleAiSend('How does WhatsApp automation send to clients from 9884933079?')}
+                      >
+                        💬 வாட்ஸ்அப் (+91 9884933079)
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        onClick={() => handleAiSend('How does Gmail send to clients from haridass.gcl@gmail.com?')}
+                      >
+                        ✉️ ஜிமெயில் (haridass.gcl)
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        style={{ background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe', fontWeight: 700 }}
+                        onClick={() => handleAiSend('find lead for follow up client give the new orders')}
+                      >
+                        🎯 Follow-up Clients & Orders
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        onClick={() => handleAiSend('sales and follow-up reports')}
+                      >
+                        📊 Sales & Pipeline Report
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        onClick={() => handleAiSend('show pending follow-ups')}
+                      >
+                        ⏰ Pending Follow-ups
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        onClick={() => handleAiSend('create lead')}
+                      >
+                        ➕ Quick Add Lead
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        onClick={() => handleAiSend('How does WhatsApp automation send to clients from 9884933079?')}
+                      >
+                        💬 WhatsApp Outreach
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        onClick={() => handleAiSend('How does Gmail send to clients from haridass.gcl@gmail.com?')}
+                      >
+                        ✉️ Gmail Proposal
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -2715,7 +3045,20 @@ export default function App() {
                           </div>
                         )}
                       </div>
-                      <div className="ai-msg-time">{msg.time}</div>
+                      <div className="ai-msg-footer">
+                        <span className="ai-msg-time">{msg.time}</span>
+                        {msg.role === 'bot' && (
+                          <button
+                            type="button"
+                            className="ai-tts-btn"
+                            onClick={() => speakText(msg.id, msg.content)}
+                            title={speakingMsgId === msg.id ? "Stop voice" : "Read aloud (Text-to-Speech)"}
+                          >
+                            {speakingMsgId === msg.id ? <VolumeX size={13} color="#ef4444" /> : <Volume2 size={13} />}
+                            <span>{speakingMsgId === msg.id ? (aiLang === 'ta' ? 'நிறுத்து' : 'Stop') : (aiLang === 'ta' ? 'கேட்க' : 'Listen')}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
 
@@ -2732,32 +3075,55 @@ export default function App() {
                   )}
                 </div>
 
-                {/* Input Bar */}
+                {/* Input Bar with Voice (STT) & Send */}
                 <form
                   className="ai-input-wrap"
                   onSubmit={(e) => {
                     e.preventDefault();
                     handleAiSend();
                   }}
-                  style={{ padding: '14px 18px' }}
+                  style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: '8px' }}
                 >
-                  <input
-                    type="text"
-                    className="ai-input"
-                    value={aiInput}
-                    onChange={(e) => setAiInput(e.target.value)}
-                    placeholder="Ask about leads, follow-ups, sales summary, or give new order..."
-                    style={{ fontSize: '13.5px', padding: '10px 18px' }}
-                  />
-                  <button
-                    type="submit"
-                    className="ai-btn-send"
-                    disabled={!aiInput.trim()}
-                    title="Send to AI Assistant"
-                    style={{ width: '40px', height: '40px' }}
-                  >
-                    <Send size={18} />
-                  </button>
+                  {isListening && (
+                    <div className="ai-listening-banner">
+                      <span className="ai-pulse-dot"></span>
+                      <span>{aiLang === 'ta' ? '🎙️ கேட்கிறது... பேசுங்கள் (Tamil / தமிழ்)' : '🎙️ Listening... Speak now (English)'}</span>
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', gap: '10px', alignItems: 'center', width: '100%' }}>
+                    <input
+                      type="text"
+                      className="ai-input"
+                      value={aiInput}
+                      onChange={(e) => setAiInput(e.target.value)}
+                      placeholder={
+                        isListening
+                          ? (aiLang === 'ta' ? '🎙️ கேட்கிறது... பேசுங்கள்...' : '🎙️ Listening... Speak now...')
+                          : (aiLang === 'ta'
+                              ? 'கேள்விகள் கேட்கலாம்: விற்பனை அறிக்கை, ஃபாலோ-அப், லீட் சேர்க்க...'
+                              : 'Ask about leads, follow-ups, sales summary, add lead...')
+                      }
+                      style={{ fontSize: '13.5px', padding: '10px 18px', flex: 1 }}
+                    />
+                    <button
+                      type="button"
+                      className={`ai-btn-mic ${isListening ? 'listening' : ''}`}
+                      onClick={toggleVoiceInput}
+                      title={isListening ? "Stop listening" : (aiLang === 'ta' ? "குரல் மூலம் பேச (Voice Input)" : "Speak via Voice Input")}
+                      style={{ width: '40px', height: '40px' }}
+                    >
+                      {isListening ? <MicOff size={18} /> : <Mic size={18} />}
+                    </button>
+                    <button
+                      type="submit"
+                      className="ai-btn-send"
+                      disabled={!aiInput.trim()}
+                      title="Send to AI Assistant"
+                      style={{ width: '40px', height: '40px' }}
+                    >
+                      <Send size={18} />
+                    </button>
+                  </div>
                 </form>
               </div>
             </div>
@@ -4730,6 +5096,14 @@ export default function App() {
             <div className="ai-header-actions">
               <button
                 type="button"
+                className="ai-lang-toggle"
+                onClick={toggleAiLang}
+                title="Switch between Tamil and English"
+              >
+                {aiLang === 'ta' ? '🌐 தமிழ்' : '🌐 Eng'}
+              </button>
+              <button
+                type="button"
                 className={`ai-engine-toggle ${aiEngineMode === 'webllm' ? 'webllm' : ''}`}
                 onClick={toggleAiEngineMode}
                 title="Switch between Instant Smart Engine and WebLLM"
@@ -4900,7 +5274,20 @@ export default function App() {
                     </div>
                   )}
                 </div>
-                <div className="ai-msg-time">{msg.time}</div>
+                <div className="ai-msg-footer">
+                  <span className="ai-msg-time">{msg.time}</span>
+                  {msg.role === 'bot' && (
+                    <button
+                      type="button"
+                      className="ai-tts-btn"
+                      onClick={() => speakText(msg.id, msg.content)}
+                      title={speakingMsgId === msg.id ? "Stop voice" : "Read aloud (Text-to-Speech)"}
+                    >
+                      {speakingMsgId === msg.id ? <VolumeX size={12} color="#ef4444" /> : <Volume2 size={12} />}
+                      <span>{speakingMsgId === msg.id ? (aiLang === 'ta' ? 'நிறுத்து' : 'Stop') : (aiLang === 'ta' ? 'கேட்க' : 'Listen')}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
 
@@ -4918,76 +5305,151 @@ export default function App() {
             )}
           </div>
 
-          {/* Quick Action Chips */}
+          {/* Quick Action Chips (Bilingual) */}
           <div className="ai-chips">
-            <button
-              type="button"
-              className="ai-chip"
-              style={{ background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe', fontWeight: 700 }}
-              onClick={() => handleAiSend('find lead for follow up client give the new orders')}
-            >
-              🎯 Follow-up Clients & Orders
-            </button>
-            <button
-              type="button"
-              className="ai-chip"
-              onClick={() => handleAiSend('Provide sales and CRM summary')}
-            >
-              📊 Sales Summary
-            </button>
-            <button
-              type="button"
-              className="ai-chip"
-              onClick={() => handleAiSend('Show pending follow-ups')}
-            >
-              ⏰ Pending Follow-ups
-            </button>
-            <button
-              type="button"
-              className="ai-chip"
-              onClick={() => handleAiSend('How does WhatsApp automation send to clients from 9884933079?')}
-            >
-              💬 WhatsApp from 9884933079
-            </button>
-            <button
-              type="button"
-              className="ai-chip"
-              onClick={() => handleAiSend('How does Gmail send to clients from haridass.gcl@gmail.com?')}
-            >
-              ✉️ Gmail from haridass.gcl
-            </button>
-            <button
-              type="button"
-              className="ai-chip"
-              onClick={() => handleAiSend('Summarize customer conversations')}
-            >
-              📝 Notes Summary
-            </button>
+            {aiLang === 'ta' ? (
+              <>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  style={{ background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe', fontWeight: 700 }}
+                  onClick={() => handleAiSend('find lead for follow up client give the new orders')}
+                >
+                  🎯 ஃபாலோ-அப் & புதிய ஆர்டர்கள்
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  onClick={() => handleAiSend('sales and follow-up reports')}
+                >
+                  📊 விற்பனை & பைப்லைன் அறிக்கை
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  onClick={() => handleAiSend('show pending follow-ups')}
+                >
+                  ⏰ நிலுவை பணிகள்
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  onClick={() => handleAiSend('create lead')}
+                >
+                  ➕ புதிய லீட் சேர்க்க
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  onClick={() => handleAiSend('How does WhatsApp automation send to clients from 9884933079?')}
+                >
+                  💬 வாட்ஸ்அப் (+91 9884933079)
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  onClick={() => handleAiSend('How does Gmail send to clients from haridass.gcl@gmail.com?')}
+                >
+                  ✉️ ஜிமெயில் (haridass.gcl)
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  style={{ background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe', fontWeight: 700 }}
+                  onClick={() => handleAiSend('find lead for follow up client give the new orders')}
+                >
+                  🎯 Follow-up Clients & Orders
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  onClick={() => handleAiSend('sales and follow-up reports')}
+                >
+                  📊 Sales & Pipeline Report
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  onClick={() => handleAiSend('show pending follow-ups')}
+                >
+                  ⏰ Pending Follow-ups
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  onClick={() => handleAiSend('create lead')}
+                >
+                  ➕ Quick Add Lead
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  onClick={() => handleAiSend('How does WhatsApp automation send to clients from 9884933079?')}
+                >
+                  💬 WhatsApp Outreach
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  onClick={() => handleAiSend('How does Gmail send to clients from haridass.gcl@gmail.com?')}
+                >
+                  ✉️ Gmail Proposal
+                </button>
+              </>
+            )}
           </div>
 
-          {/* Input Bar */}
+          {/* Input Bar with Voice (STT) & Send */}
           <form
             className="ai-input-wrap"
             onSubmit={(e) => {
               e.preventDefault();
               handleAiSend();
             }}
+            style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}
           >
-            <input
-              type="text"
-              className="ai-input"
-              value={aiInput}
-              onChange={(e) => setAiInput(e.target.value)}
-              placeholder="Ask about leads, follow-ups, sales summary..."
-            />
-            <button
-              type="submit"
-              className="ai-btn-send"
-              disabled={!aiInput.trim()}
-              title="Send to AI Assistant"
-            >
-              <Send size={15} />
-            </button>
+            {isListening && (
+              <div className="ai-listening-banner">
+                <span className="ai-pulse-dot"></span>
+                <span>{aiLang === 'ta' ? '🎙️ கேட்கிறது... தமிழில் பேசுங்கள்' : '🎙️ Listening... Speak in English'}</span>
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', width: '100%' }}>
+              <input
+                type="text"
+                className="ai-input"
+                value={aiInput}
+                onChange={(e) => setAiInput(e.target.value)}
+                placeholder={
+                  isListening
+                    ? (aiLang === 'ta' ? '🎙️ கேட்கிறது... பேசுங்கள்...' : '🎙️ Listening... Speak now...')
+                    : (aiLang === 'ta'
+                        ? 'விற்பனை அறிக்கை, லீட் சேர்க்க, வாட்ஸ்அப்...'
+                        : 'Ask about leads, sales report, add lead...')
+                }
+                style={{ flex: 1 }}
+              />
+              <button
+                type="button"
+                className={`ai-btn-mic ${isListening ? 'listening' : ''}`}
+                onClick={toggleVoiceInput}
+                title={isListening ? "Stop listening" : (aiLang === 'ta' ? "குரல் மூலம் பேச (Voice Input)" : "Speak via Voice Input")}
+                style={{ width: '34px', height: '34px' }}
+              >
+                {isListening ? <MicOff size={15} /> : <Mic size={15} />}
+              </button>
+              <button
+                type="submit"
+                className="ai-btn-send"
+                disabled={!aiInput.trim()}
+                title="Send to AI Assistant"
+              >
+                <Send size={15} />
+              </button>
+            </div>
           </form>
         </div>
       )}
