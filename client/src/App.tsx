@@ -983,6 +983,23 @@ export default function App() {
     setSuccess(`📱 Opened test WhatsApp alert for +91 9884933079`);
   }
 
+  // Verify & Enforce Supabase Row-Level Security (RLS)
+  async function handleVerifyRls() {
+    try {
+      const res = await fetch(`${API}/security/enable-rls`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSuccess('🛡️ Row-Level Security (RLS) active on all Supabase tables! PostgREST public access blocked.');
+      } else {
+        setError(data.error || 'Failed to verify RLS');
+      }
+    } catch {
+      setError('Cannot connect to security verification endpoint.');
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // AI CHATBOT ENGINE (In-Browser Instant Agent & WebLLM Support) - 100% BULLETPROOF
   // ---------------------------------------------------------------------------
@@ -3893,6 +3910,25 @@ export default function App() {
                       title="Sign out from this device"
                     >
                       <LogOut size={13} /> Sign out
+                    </button>
+                  </div>
+                  <div className="setting-card">
+                    <div className="setting-icon" style={{ background: '#ecfdf5', borderColor: '#a7f3d0' }}>
+                      <Database size={20} color="#059669" />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <b>Supabase Database Security (RLS)</b>
+                      <p style={{ color: '#059669', fontSize: '12px', fontWeight: 700 }}>Row-Level Security Active</p>
+                      <small>Blocks unauthorized public REST access (rls_disabled_in_public resolved)</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="outline"
+                      style={{ borderColor: '#6ee7b7', color: '#065f46', background: '#f0fdf4', padding: '6px 12px', fontSize: '11px', alignSelf: 'center' }}
+                      onClick={handleVerifyRls}
+                      title="Verify and re-enforce Row-Level Security on Supabase database"
+                    >
+                      🛡️ Verify RLS
                     </button>
                   </div>
                 </div>

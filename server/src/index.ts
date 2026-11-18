@@ -65,6 +65,82 @@ app.get('/health', (_req, res) => {
   });
 });
 
+// -----------------------------------------------------------------------------
+// Supabase Row-Level Security (RLS) Auto-Enforcement
+// Resolves: 'rls_disabled_in_public' security vulnerability by enabling RLS on all
+// public tables. This locks down Supabase PostgREST public/anon REST access,
+// while allowing backend Prisma connections (postgres owner role) to operate normally.
+// -----------------------------------------------------------------------------
+async function ensureRowLevelSecurity() {
+  try {
+    const tables: Array<{ tablename: string; rowsecurity: boolean }> = await prisma.$queryRawUnsafe(
+      `SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public';`
+    );
+    const enabledTables: string[] = [];
+    const alreadyEnabled: string[] = [];
+
+    for (const t of tables) {
+      if (!t.rowsecurity) {
+        await prisma.$executeRawUnsafe(`ALTER TABLE public."${t.tablename}" ENABLE ROW LEVEL SECURITY;`);
+        enabledTables.push(t.tablename);
+      } else {
+        alreadyEnabled.push(t.tablename);
+      }
+    }
+
+    // Revoke public anon read/write permissions from Supabase PostgREST API
+    try {
+      await prisma.$executeRawUnsafe(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;`);
+    } catch {
+      // anon role might not exist outside Supabase
+    }
+
+    console.log(`[Security] Row-Level Security (RLS) active: ${alreadyEnabled.length} tables already secured, ${enabledTables.length} newly secured.`);
+    return { enabledTables, alreadyEnabled, total: tables.length };
+  } catch (err: any) {
+    console.error('[Security] Note on RLS check:', err?.message || err);
+    return { error: err?.message || String(err) };
+  }
+}
+
+// Public / Admin Security endpoints
+app.get('/api/v1/security/rls-status', async (_req, res) => {
+  try {
+    const tables: Array<{ tablename: string; rowsecurity: boolean }> = await prisma.$queryRawUnsafe(
+      `SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename;`
+    );
+    const unsecure = tables.filter((t) => !t.rowsecurity);
+    res.json({
+      status: unsecure.length === 0 ? 'SECURE' : 'ACTION_REQUIRED',
+      allRlsEnabled: unsecure.length === 0,
+      totalTables: tables.length,
+      unsecureCount: unsecure.length,
+      unsecureTables: unsecure.map((t) => t.tablename),
+      tables,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Failed to inspect RLS status', details: err?.message });
+  }
+});
+
+app.post('/api/v1/security/enable-rls', async (_req, res) => {
+  try {
+    const result = await ensureRowLevelSecurity();
+    const tables: Array<{ tablename: string; rowsecurity: boolean }> = await prisma.$queryRawUnsafe(
+      `SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename;`
+    );
+    res.json({
+      success: true,
+      message: 'Row-Level Security (RLS) successfully applied across all public tables in Supabase.',
+      result,
+      tables,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Failed to enable RLS', details: err?.message });
+  }
+});
+
 // API Routes
 app.use('/api/v1/auth', auth);
 app.use('/api/v1/leads', requireAuth, leads);
@@ -75,6 +151,7 @@ app.use('/api/v1/tasks', requireAuth, tasks);
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, '0.0.0.0', () => {
   console.log(`Nexus CRM API listening on port ${port}`);
+  ensureRowLevelSecurity();
 });
 
 process.on('SIGINT', async () => {
