@@ -51,16 +51,27 @@ app.use(
 app.use(express.json({ limit: '1mb' }));
 
 // Health check endpoint for Render / monitoring
-app.get('/health', (_req, res) => {
+app.get('/health', async (_req, res) => {
   const sanitizedTarget = process.env.DATABASE_URL
     ? process.env.DATABASE_URL.replace(/:[^:@]+@/, ':***@')
     : 'not_set';
 
+  let rlsStatus = 'unknown';
+  try {
+    const unsecure: any[] = await prisma.$queryRawUnsafe(
+      `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND rowsecurity = false;`
+    );
+    rlsStatus = unsecure.length === 0 ? 'ALL_TABLES_RLS_PROTECTED' : `RLS_DISABLED_ON_${unsecure.length}_TABLES`;
+  } catch (err: any) {
+    rlsStatus = `error: ${err?.message || String(err)}`;
+  }
+
   res.json({
     status: 'ok',
-    version: '1.1.0',
+    version: '1.2.0-rls-protected',
     service: 'Nexus Creative CRM API',
     databaseTarget: sanitizedTarget,
+    supabaseRlsStatus: rlsStatus,
     timestamp: new Date().toISOString(),
   });
 });
