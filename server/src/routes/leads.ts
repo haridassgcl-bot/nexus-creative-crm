@@ -448,9 +448,24 @@ const handleImport = async (req: Request, res: Response) => {
     ).trim();
 
     const email = String(raw.email || raw.Email || raw['E-mail'] || raw['Mail ID'] || '').trim();
-    const rawPhone = String(raw.phone || raw.Phone || raw['Mobile'] || raw['Contact Number'] || '').trim();
+    const rawPhone = String(raw.phone || raw.Phone || raw['Mobile'] || raw['Contact Number'] || raw['Landline'] || raw['Tel'] || raw['Phone Number'] || raw['Contact'] || '').trim();
     const phone = normalizeLeadPhone(rawPhone);
     const company = String(raw.company || raw.Company || raw['Company Name'] || raw['Organization'] || raw['Business'] || '').trim();
+
+    // STRICT VALIDATION: Lead MUST have either a valid Phone Number (Mobile/Landline) OR Email ID
+    const cleanPhoneDigits = phone ? phone.replace(/[^0-9]/g, '') : '';
+    const hasPhone = cleanPhoneDigits.length >= 6;
+    const hasEmail = Boolean(email && email.includes('@') && email.length >= 5);
+
+    if (!hasPhone && !hasEmail) {
+      // Do not load rows that have neither phone nor email
+      errors.push({
+        row: i + 1,
+        name: name || company || 'Unknown',
+        error: 'Skipped: Lead must have either a valid Phone Number (Mobile/Landline) or Email ID.',
+      });
+      continue;
+    }
 
     // Check duplicate
     const cleanPhone = phone ? phone.replace(/[^0-9]/g, '').slice(-10) : '';
@@ -756,10 +771,18 @@ router.get('/', async (req, res) => {
     priorityCounts[p] = (priorityCounts[p] || 0) + g._count.id;
   });
 
-  const sanitizedItems = items.map((item) => ({
-    ...item,
-    phone: item.phone ? normalizeLeadPhone(item.phone) : item.phone,
-  }));
+  // Filter out any invalid leads lacking both phone (mobile/landline) and email
+  const sanitizedItems = items
+    .filter((item) => {
+      const cleanDigits = item.phone ? item.phone.replace(/[^0-9]/g, '') : '';
+      const hasPhone = cleanDigits.length >= 6;
+      const hasEmail = Boolean(item.email && item.email.includes('@'));
+      return hasPhone || hasEmail;
+    })
+    .map((item) => ({
+      ...item,
+      phone: item.phone ? normalizeLeadPhone(item.phone) : item.phone,
+    }));
 
   res.json({
     items: sanitizedItems,
@@ -830,6 +853,17 @@ router.post('/', async (req, res) => {
   const d: any = { ...p.data, createdById: req.user!.id };
   if (d.phone) d.phone = normalizeLeadPhone(d.phone);
   if (d.email === '') delete d.email;
+
+  // RULE: Lead must have either a valid phone number (mobile/landline >= 6 digits) OR an email ID
+  const cleanPhoneDigits = d.phone ? d.phone.replace(/[^0-9]/g, '') : '';
+  const hasPhone = cleanPhoneDigits.length >= 6;
+  const hasEmail = Boolean(d.email && d.email.includes('@'));
+
+  if (!hasPhone && !hasEmail) {
+    return res.status(400).json({
+      error: 'Contact required: Lead must have either a valid Phone Number (Mobile/Landline) or an Email ID to be added.',
+    });
+  }
 
   // Auto-calculate score & priority if not manually specified
   const calc = calculateLeadScore({
@@ -905,19 +939,19 @@ router.patch('/:id', async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// POST /cleanup - Bulk delete ONLY leads with missing / invalid phone numbers.
-// NEVER removes leads that have a valid phone number, even if Low Priority!
+// POST /cleanup - Bulk delete ONLY leads with missing / invalid phone AND missing email.
+// Leads that have a valid Mobile/Landline phone number OR a valid Email ID are 100% PRESERVED!
 // -----------------------------------------------------------------------------
 router.post('/cleanup', async (req, res) => {
   try {
-    const all = await prisma.lead.findMany({ select: { id: true, phone: true, priority: true } });
+    const all = await prisma.lead.findMany({ select: { id: true, phone: true, email: true, priority: true } });
     const invalidIds = all
       .filter((x) => {
         const cleanDigits = x.phone ? x.phone.replace(/[^0-9]/g, '') : '';
-        // ONLY delete leads without valid phone numbers (< 7 digits).
-        // Leads with phone numbers (High, Medium, or Low Priority) are 100% PRESERVED!
-        const isNoPhone = !x.phone || cleanDigits.length < 7;
-        return isNoPhone;
+        const hasPhone = cleanDigits.length >= 6;
+        const hasEmail = Boolean(x.email && x.email.includes('@'));
+        // Lead is deleted only if it has NEITHER a valid phone number NOR an email ID
+        return !hasPhone && !hasEmail;
       })
       .map((x) => x.id);
 

@@ -317,8 +317,15 @@ export default function App() {
         return;
       }
       const d = await r.json();
-      setLeads(d.items || []);
-      const total = Number(d.total) || (d.items ? d.items.length : 0);
+      const rawItems: Lead[] = d.items || [];
+      const validItems = rawItems.filter((l) => {
+        const cleanDigits = l.phone ? l.phone.replace(/[^0-9]/g, '') : '';
+        const hasPhone = cleanDigits.length >= 6;
+        const hasEmail = Boolean(l.email && l.email.includes('@'));
+        return hasPhone || hasEmail;
+      });
+      setLeads(validItems);
+      const total = Number(d.total) || validItems.length;
       setTotalLeads(total);
       setTotalPages(d.totalPages || Math.ceil(total / targetLimit) || 1);
       if (d.stageCounts) setStageCounts(d.stageCounts);
@@ -348,22 +355,28 @@ export default function App() {
       });
       if (r.ok) {
         const d = await r.json();
-        const items = d.items || [];
-        setPipelineLeads(items);
+        const rawItems: Lead[] = d.items || [];
+        const validPipeline = rawItems.filter((l) => {
+          const cleanDigits = l.phone ? l.phone.replace(/[^0-9]/g, '') : '';
+          const hasPhone = cleanDigits.length >= 6;
+          const hasEmail = Boolean(l.email && l.email.includes('@'));
+          return hasPhone || hasEmail;
+        });
+        setPipelineLeads(validPipeline);
         if (d.stageCounts) setStageCounts(d.stageCounts);
         if (d.priorityCounts) setPriorityCounts(d.priorityCounts);
         if (d.totalPipelineValue !== undefined) setTotalPipelineValue(Number(d.totalPipelineValue));
 
-        if ((!d.priorityCounts || (!d.priorityCounts.HIGH && !d.priorityCounts.LOW)) && items.length > 0) {
+        if ((!d.priorityCounts || (!d.priorityCounts.HIGH && !d.priorityCounts.LOW)) && validPipeline.length > 0) {
           const pc = { HIGH: 0, MEDIUM: 0, LOW: 0 };
-          items.forEach((l: any) => {
+          validPipeline.forEach((l: any) => {
             const p = l.priority || 'MEDIUM';
             if (p in pc) pc[p as keyof typeof pc]++;
           });
           setPriorityCounts(pc);
         }
-        if ((d.totalPipelineValue === undefined || d.totalPipelineValue === 0) && items.length > 0) {
-          const pv = items.reduce((sum: number, l: any) => sum + (Number(l.estimatedValue) || 0), 0);
+        if ((d.totalPipelineValue === undefined || d.totalPipelineValue === 0) && validPipeline.length > 0) {
+          const pv = validPipeline.reduce((sum: number, l: any) => sum + (Number(l.estimatedValue) || 0), 0);
           setTotalPipelineValue(pv);
         }
       }
@@ -640,6 +653,17 @@ export default function App() {
     if (payload.phone) {
       payload.phone = formatDisplayPhone(payload.phone);
     }
+
+    // STRICT VALIDATION: Lead must have either a Phone Number (Mobile/Landline) OR an Email ID
+    const cleanPhoneDigits = payload.phone ? String(payload.phone).replace(/[^0-9]/g, '') : '';
+    const hasPhone = cleanPhoneDigits.length >= 6;
+    const hasEmail = Boolean(payload.email && String(payload.email).includes('@') && String(payload.email).trim().length >= 5);
+
+    if (!hasPhone && !hasEmail) {
+      setError('⚠️ Contact required: Lead must have either a Phone Number (Mobile/Landline) or an Email ID to be added.');
+      return;
+    }
+
     if (payload.estimatedValue) {
       payload.estimatedValue = Number(payload.estimatedValue);
     } else {
@@ -725,11 +749,11 @@ export default function App() {
     }
   }
 
-  // Clean leads without valid phone numbers (Leads with phone numbers, including Low Priority, are NEVER deleted)
+  // Clean leads without valid contact info (Removes leads with NO phone AND NO email)
   async function handleCleanJunkLeads() {
     if (
       !window.confirm(
-        'Are you sure you want to remove leads with NO valid phone number? (All leads with valid phone numbers, including Low Priority, will be safely kept).'
+        'Are you sure you want to clean up leads without a Phone Number (Mobile/Landline) and without an Email ID? (All leads with phone or email will be safely kept).'
       )
     ) {
       return;
@@ -741,7 +765,7 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Cleanup failed');
-      setSuccess(`🧹 ${data.message || 'Cleaned up leads without valid phone numbers!'}`);
+      setSuccess(`🧹 ${data.message || 'Cleaned up leads without valid phone or email!'}`);
       loadLeads(1, pageSize);
     } catch (err: any) {
       setError(err.message || 'Cleanup error');
@@ -1306,7 +1330,7 @@ export default function App() {
         role: 'bot',
         time,
         content:
-          '🗑️ *மொத்தமாக நீக்குதல் & போன் எண் சரிபார்த்தல்*:\n\n• குறிப்பிட்ட லீட்களை நீக்க: வலதுபுற செக்பாக்ஸ்களை தேர்வு செய்து மேலே உள்ள "Bulk Delete" கிளிக் செய்யவும்.\n• தவறான / போன் எண் இல்லாத லீட்களை நீக்க: All Leads பக்கத்தில் உள்ள சிவப்பு நிற "Clean Missing Phone" பட்டனை அழுத்தவும்.',
+          '🗑️ *மொத்தமாக நீக்குதல் & தொடர்பு எண் சரிபார்த்தல்*:\n\n• குறிப்பிட்ட லீட்களை நீக்க: வலதுபுற செக்பாக்ஸ்களை தேர்வு செய்து மேலே உள்ள "Bulk Delete" கிளிக் செய்யவும்.\n• போன் எண் (மொபைல்/லேண்ட்லைன்) மற்றும் மின்னஞ்சல் இரண்டுமே இல்லாத வெற்று லீட்களை நீக்க: All Leads பக்கத்தில் உள்ள "Clean Missing Contact" பட்டனை அழுத்தவும்.\n• மொபைல்/லேண்ட்லைன் எண் அல்லது ஈமெயில் உள்ள லீட்கள் மட்டுமே சி.ஆர்.எம்மில் சேர்க்கப்படும்.',
       };
     }
 
@@ -1790,8 +1814,18 @@ export default function App() {
     };
 
     const company = getVal('companyname', 'company', 'organization', 'business', 'firm', 'agency', 'store', 'shop');
-    const phone = getVal('phonenumber', 'mobilenumber', 'mobile', 'phone', 'cell', 'tel', 'whatsapp', 'contact');
+    const phone = getVal('phonenumber', 'mobilenumber', 'mobile', 'phone', 'cell', 'tel', 'whatsapp', 'contact', 'landline', 'officeno', 'contactno');
     const email = getVal('emailaddress', 'email', 'mailid', 'mail', 'e-mail');
+
+    // STRICT VALIDATION: Lead MUST have either a Phone Number (Mobile/Landline) OR an Email ID
+    // Otherwise do NOT load in leads!
+    const cleanDigits = phone ? phone.replace(/[^0-9]/g, '') : '';
+    const hasPhone = cleanDigits.length >= 6;
+    const hasEmail = Boolean(email && email.includes('@') && email.trim().length >= 5);
+
+    if (!hasPhone && !hasEmail) {
+      return null;
+    }
 
     let name = getVal('leadname', 'customername', 'clientname', 'fullname', 'contactperson', 'name', 'client', 'customer');
     if (!name) {
@@ -1974,6 +2008,20 @@ export default function App() {
   // Submit Bulk Upload to backend
   async function handleConfirmBulkUpload() {
     if (!bulkRows.length) return;
+
+    // Filter to ensure only rows with Mobile/Landline or Email are sent
+    const validRowsToUpload = bulkRows.filter((r) => {
+      const cleanDigits = r.phone ? String(r.phone).replace(/[^0-9]/g, '') : '';
+      const hasPhone = cleanDigits.length >= 6;
+      const hasEmail = Boolean(r.email && String(r.email).includes('@'));
+      return hasPhone || hasEmail;
+    });
+
+    if (!validRowsToUpload.length) {
+      setError('⚠️ Cannot load leads: No rows contain a valid Phone Number (Mobile/Landline) or Email ID.');
+      return;
+    }
+
     setIsImporting(true);
     setError('');
 
@@ -1981,7 +2029,7 @@ export default function App() {
       const res = await fetch(`${API}/crm/leads/import`, {
         method: 'POST',
         headers: authHeaders,
-        body: JSON.stringify({ leads: bulkRows }),
+        body: JSON.stringify({ leads: validRowsToUpload }),
       });
 
       const contentType = res.headers.get('content-type') || '';
@@ -2952,6 +3000,20 @@ export default function App() {
                       : selectedLeadIds.length > 0
                       ? `Bulk Delete (${selectedLeadIds.length})`
                       : 'Bulk Delete'}
+                  </button>
+                  <button
+                    type="button"
+                    className="outline"
+                    onClick={handleCleanJunkLeads}
+                    title="Clean up leads missing both phone and email"
+                    style={{
+                      color: '#b45309',
+                      borderColor: '#fde68a',
+                      background: '#fffbeb',
+                      fontWeight: 600,
+                    }}
+                  >
+                    🧹 Clean Missing Contact
                   </button>
                   <button
                     className="primary"
@@ -5265,7 +5327,7 @@ export default function App() {
                 />
               </label>
               <label>
-                Phone Number
+                Phone Number (Mobile / Landline)
                 <input
                   value={leadForm.phone}
                   onChange={(e) => {
@@ -5273,7 +5335,7 @@ export default function App() {
                     setLeadForm({ ...leadForm, phone });
                     checkDuplicate(phone, leadForm.email, leadForm.website);
                   }}
-                  placeholder="+91 98765 43210"
+                  placeholder="e.g. 9884933079 or 044-28521234"
                 />
               </label>
               <label>
@@ -5286,9 +5348,13 @@ export default function App() {
                     setLeadForm({ ...leadForm, email });
                     checkDuplicate(leadForm.phone, email, leadForm.website);
                   }}
-                  placeholder="client@apex.com"
+                  placeholder="client@company.com"
                 />
               </label>
+              <div style={{ gridColumn: '1 / -1', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '6px', padding: '6px 12px', fontSize: '11px', color: '#166534', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span>🔒</span>
+                <b>Either Mobile/Landline Number OR Email ID must be provided to add a lead.</b>
+              </div>
               <label>
                 Website URL
                 <input
