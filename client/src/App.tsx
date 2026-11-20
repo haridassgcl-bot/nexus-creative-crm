@@ -48,6 +48,9 @@ import {
   Volume2,
   VolumeX,
   Rocket,
+  Headphones,
+  PhoneCall,
+  PhoneForwarded,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -220,6 +223,37 @@ export default function App() {
   const [quotePreview, setQuotePreview] = useState<any | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState('');
   const [isDiscovering, setIsDiscovering] = useState(false);
+
+  // AI Voice Auto-Caller Agent State (Call Customer -> Discover -> Convert as Lead)
+  const [showAutoCallModal, setShowAutoCallModal] = useState(false);
+  const [autoCallStep, setAutoCallStep] = useState<'IDLE' | 'DIALING' | 'CONNECTED' | 'CONVERTED'>('IDLE');
+  const [autoCallCustomer, setAutoCallCustomer] = useState<{
+    name: string;
+    phone: string;
+    company: string;
+    city: string;
+    serviceInterest: string;
+    budget: number;
+    priority: string;
+    leadId?: string;
+  }>({
+    name: 'Karthik Swaminathan',
+    phone: '9884933079',
+    company: 'Apex Digital Systems',
+    city: 'Chennai',
+    serviceInterest: 'Custom Web & Software Development',
+    budget: 75000,
+    priority: 'HIGH',
+  });
+  const [autoCallTranscript, setAutoCallTranscript] = useState<{ speaker: 'AI' | 'CUSTOMER'; text: string; time: string }[]>([]);
+  const [autoCallDuration, setAutoCallDuration] = useState(0);
+  const [autoCallIsSpeaking, setAutoCallIsSpeaking] = useState(false);
+  const [autoCallIsListening, setAutoCallIsListening] = useState(false);
+  const [autoCallCustomerInput, setAutoCallCustomerInput] = useState('');
+  const [autoCallCreatedLead, setAutoCallCreatedLead] = useState<Lead | null>(null);
+  const [isAutoCallSaving, setIsAutoCallSaving] = useState(false);
+  const autoCallTimerRef = useRef<any>(null);
+  const autoCallRecognitionRef = useRef<any>(null);
 
   // Quote form state
   const [quoteForm, setQuoteForm] = useState({
@@ -1162,6 +1196,302 @@ export default function App() {
   }
 
   // ---------------------------------------------------------------------------
+  // AI VOICE AUTO-CALL AGENT (Talks to Customer in Tamil/English & Converts as Lead)
+  // ---------------------------------------------------------------------------
+  function speakVoice(text: string, onEnd?: () => void) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const cleanText = text
+        .replace(/[*#_`~]/g, '')
+        .replace(/[•👉👇🚨👤🏢📞✉️💼💰⚡📍✅💬📝🏆🔔📊⏰🗑️💡🧠🎉]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!cleanText) return;
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      const hasTamil = /[\u0B80-\u0BFF]/.test(cleanText);
+      utterance.lang = hasTamil ? 'ta-IN' : (aiLang === 'ta' ? 'ta-IN' : 'en-IN');
+      utterance.rate = 0.95;
+      utterance.pitch = 1.0;
+      utterance.onstart = () => setAutoCallIsSpeaking(true);
+      utterance.onend = () => {
+        setAutoCallIsSpeaking(false);
+        if (onEnd) onEnd();
+      };
+      utterance.onerror = () => {
+        setAutoCallIsSpeaking(false);
+      };
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {
+      console.warn('Speech error:', e);
+      setAutoCallIsSpeaking(false);
+    }
+  }
+
+  function startAutoCall(target?: Partial<typeof autoCallCustomer>) {
+    let candidate = target;
+    if (!candidate || !candidate.phone) {
+      const activePool = pipelineLeads.length > 0 ? pipelineLeads : leads;
+      const found = activePool.find((l) => Boolean(l.phone && (l.status === 'PROPOSAL' || l.status === 'QUALIFIED' || l.priority === 'HIGH'))) || activePool[0];
+      if (found) {
+        candidate = {
+          name: found.name || 'Valued Customer',
+          phone: found.phone || '9884933079',
+          company: found.company || 'Enterprise Prospect',
+          city: found.city || 'Chennai',
+          serviceInterest: found.serviceInterest || 'Custom Web & Software Development',
+          budget: Number(found.estimatedValue) || 75000,
+          priority: found.priority || 'HIGH',
+          leadId: found.id,
+        };
+      }
+    }
+
+    const customerData = {
+      name: candidate?.name || 'Karthik Swaminathan',
+      phone: candidate?.phone || '9884933079',
+      company: candidate?.company || 'Apex Digital Systems',
+      city: candidate?.city || 'Chennai',
+      serviceInterest: candidate?.serviceInterest || 'Custom Web & Software Development',
+      budget: candidate?.budget || 75000,
+      priority: candidate?.priority || 'HIGH',
+      leadId: candidate?.leadId,
+    };
+
+    setAutoCallCustomer(customerData);
+    setAutoCallCreatedLead(null);
+    setAutoCallDuration(0);
+    setAutoCallStep('DIALING');
+    setShowAutoCallModal(true);
+
+    if (autoCallTimerRef.current) clearInterval(autoCallTimerRef.current);
+
+    setTimeout(() => {
+      setAutoCallStep('CONNECTED');
+      autoCallTimerRef.current = setInterval(() => {
+        setAutoCallDuration((prev) => prev + 1);
+      }, 1000);
+
+      const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      const initialGreeting =
+        aiLang === 'ta'
+          ? `வணக்கம் ${customerData.name}! நான் Nexus Creative Solutions-லிருந்து AI வாய்ஸ் ஏஜென்ட் பேசுகிறேன் (+91 9884933079). நீங்கள் கேட்டிருந்த புதிய வெப்சைட், ரீடெய்ல் பில்லிங் POS அல்லது கிளவுட் சேவைகள் பற்றி பேச அழைக்கிறேன். உங்களுக்கு என்ன சேவை தேவைப்படுகிறது?`
+          : `Hello ${customerData.name}! I am the AI Voice Calling Agent from Nexus Creative Solutions (+91 9884933079). I am calling regarding your inquiry for Website, Retail Billing POS or Cloud software services. How can we help your business today?`;
+
+      setAutoCallTranscript([
+        {
+          speaker: 'AI',
+          text: initialGreeting,
+          time: timeStr,
+        },
+      ]);
+
+      speakVoice(initialGreeting);
+    }, 1400);
+  }
+
+  function handleAutoCallCustomerReply(replyText: string) {
+    if (!replyText.trim()) return;
+    const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+    const updatedTranscript = [
+      ...autoCallTranscript,
+      { speaker: 'CUSTOMER' as const, text: replyText, time: timeStr },
+    ];
+    setAutoCallTranscript(updatedTranscript);
+    setAutoCallCustomerInput('');
+
+    const lower = replyText.toLowerCase();
+    let identifiedService = autoCallCustomer.serviceInterest;
+    let identifiedBudget = autoCallCustomer.budget;
+    let identifiedPriority = autoCallCustomer.priority;
+
+    if (lower.includes('billing') || lower.includes('pos') || lower.includes('பில்லிங்') || lower.includes('கடை')) {
+      identifiedService = 'Retail Billing & POS Software SaaS';
+      if (!identifiedBudget || identifiedBudget === 75000) identifiedBudget = 85000;
+    } else if (lower.includes('ecommerce') || lower.includes('shop') || lower.includes('online store') || lower.includes('காமர்ஸ்')) {
+      identifiedService = 'E-Commerce Website & Payment Gateway';
+      if (!identifiedBudget || identifiedBudget === 75000) identifiedBudget = 65000;
+    } else if (lower.includes('app') || lower.includes('mobile') || lower.includes('ஆப்')) {
+      identifiedService = 'Mobile Application (Android & iOS) + Backend';
+      if (!identifiedBudget || identifiedBudget === 75000) identifiedBudget = 150000;
+    } else if (lower.includes('network') || lower.includes('wifi') || lower.includes('router') || lower.includes('நெட்வொர்க்')) {
+      identifiedService = 'Office Network & Enterprise WiFi Infrastructure';
+      if (!identifiedBudget || identifiedBudget === 75000) identifiedBudget = 95000;
+    } else if (lower.includes('cloud') || lower.includes('devops') || lower.includes('aws') || lower.includes('கிளவுட்')) {
+      identifiedService = 'Cloud Architecture & DevOps Deployment';
+      if (!identifiedBudget || identifiedBudget === 75000) identifiedBudget = 120000;
+    }
+
+    const bMatch = replyText.match(/(?:₹|rs\.?|inr)?\s*(\d+[\d,]*(?:\.\d+)?)\s*(k|lakh|lac)?/i);
+    if (bMatch) {
+      let bVal = parseFloat(bMatch[1].replace(/,/g, ''));
+      if (bMatch[2]) {
+        const u = bMatch[2].toLowerCase();
+        if (u === 'k') bVal *= 1000;
+        if (u === 'lakh' || u === 'lac') bVal *= 100000;
+      }
+      if (bVal >= 10000) identifiedBudget = bVal;
+    }
+
+    if (lower.includes('urgent') || lower.includes('high priority') || lower.includes('உடனே') || lower.includes('அவசரம்')) {
+      identifiedPriority = 'HIGH';
+    }
+
+    setAutoCallCustomer((prev) => ({
+      ...prev,
+      serviceInterest: identifiedService,
+      budget: identifiedBudget,
+      priority: identifiedPriority,
+    }));
+
+    let aiReply = '';
+    const isTa = aiLang === 'ta' || /[\u0B80-\u0BFF]/.test(replyText);
+
+    if (lower.includes('billing') || lower.includes('pos')) {
+      aiReply = isTa
+        ? `அருமை! Nexus Creative-ன் Retail Billing & POS Software உங்கள் கடைக்கு ஜிஎஸ்டி இன்வாய்ஸ், பார்கோடு ஸ்கேனிங் மற்றும் சரக்கு கையிருப்பு (Inventory) வசதிகளை வழங்குகிறது. மதிப்பிடப்பட்ட பட்ஜெட் சுமார் ₹${identifiedBudget.toLocaleString('en-IN')}. உங்கள் தேவையை இப்போதே Supabase CRM-ல் Qualified Lead-ஆக பதிவு செய்து விடுகிறேன்!`
+        : `Excellent! Our Retail Billing & POS Software comes complete with GST Billing, Barcode generation, and real-time inventory management. Estimated budget is ₹${identifiedBudget.toLocaleString('en-IN')}. I will immediately register your requirement as a Qualified Lead in Supabase CRM!`;
+    } else if (lower.includes('ecommerce') || lower.includes('shop') || lower.includes('காமர்ஸ்')) {
+      aiReply = isTa
+        ? `அற்புதம்! Nexus Creative-ன் நவீன E-Commerce இணையதளம் ஆன்லைன் பேமெண்ட், வாட்ஸ்அப் ஆர்டர் நோட்டிபிகேஷன் மற்றும் மொபைல் ரெஸ்பான்சிவ் வசதிகளுடன் 10 நாட்களில் தயார் செய்யப்படும். பட்ஜெட் ₹${identifiedBudget.toLocaleString('en-IN')}. இதனை நேரடி Qualified Lead-ஆக Supabase-ல் பதிவு செய்கிறேன்!`
+        : `Awesome! Our E-Commerce platform includes Razorpay payment gateway, mobile-first UI, and automated WhatsApp order alerts in 10 days. Estimated budget is ₹${identifiedBudget.toLocaleString('en-IN')}. Registering this as a Qualified Lead now!`;
+    } else if (lower.includes('budget') || lower.includes('பட்ஜெட்') || bMatch) {
+      aiReply = isTa
+        ? `சரிங்க! நீங்கள் குறிப்பிட்ட ₹${identifiedBudget.toLocaleString('en-IN')} பட்ஜெட் எங்கள் திட்டத்திற்கு சரியாக பொருந்தும். எங்கள் நிர்வாக இயக்குனர் திரு. ஹரிதாஸ் (+91 9884933079) மூலம் விரிவான Quotation & Proposal உடனடியாக தயார் செய்யப்படும். உங்கள் விபரங்களை CRM-ல் பதிவு செய்கிறேன்.`
+        : `Confirmed! Your budget of ₹${identifiedBudget.toLocaleString('en-IN')} aligns perfectly with our standard delivery scope. Managing Director Haridass (+91 9884933079) will prepare the formal GST proposal. Storing this lead in CRM now.`;
+    } else {
+      aiReply = isTa
+        ? `மிக்க மகிழ்ச்சி! நீங்கள் பகிர்ந்த விபரங்களின்படி ${identifiedService} திட்டத்திற்கான முழுமையான ஆதரவை Nexus Creative வழங்கும். இந்த அழைப்பின் விபரங்களை CRM-ல் நேரலை Qualified Lead-ஆக பதிவு செய்கிறேன்!`
+        : `Great! Based on our conversation, Nexus Creative will deliver end-to-end ${identifiedService}. I am converting our call notes directly into a Qualified Lead in Supabase CRM!`;
+    }
+
+    const finalTranscript = [
+      ...updatedTranscript,
+      { speaker: 'AI' as const, text: aiReply, time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) },
+    ];
+    setAutoCallTranscript(finalTranscript);
+    speakVoice(aiReply);
+  }
+
+  async function saveAutoCallAsLead() {
+    setIsAutoCallSaving(true);
+    try {
+      const payload: any = {
+        name: autoCallCustomer.name || 'Voice Inbound Prospect',
+        company: autoCallCustomer.company || 'Direct Client',
+        phone: autoCallCustomer.phone ? formatDisplayPhone(autoCallCustomer.phone) : '9884933079',
+        serviceInterest: autoCallCustomer.serviceInterest || 'Custom Web & Software Development',
+        serviceCategory: autoCallCustomer.serviceInterest.includes('Billing')
+          ? 'RETAIL_BILLING_POS'
+          : autoCallCustomer.serviceInterest.includes('Network')
+          ? 'NETWORK_INFRASTRUCTURE'
+          : 'CUSTOM_SOFTWARE_WEB',
+        division: 'DIGITAL_SOLUTIONS',
+        source: 'PHONE',
+        status: 'QUALIFIED',
+        priority: autoCallCustomer.priority || 'HIGH',
+        estimatedValue: autoCallCustomer.budget || 75000,
+        dealValue: autoCallCustomer.budget || 75000,
+        city: autoCallCustomer.city || 'Chennai',
+        notes: `[AI VOICE AUTO-CALL LEAD CAPTURE • ${new Date().toLocaleString('en-IN')}]\nCall Duration: ${autoCallDuration}s\nService: ${autoCallCustomer.serviceInterest}\nConfirmed Budget: ₹${(autoCallCustomer.budget || 75000).toLocaleString('en-IN')}\n\nCall Conversation Transcript:\n${autoCallTranscript.map((t) => `${t.speaker === 'AI' ? '🎙️ Nexus AI' : '👤 Customer'}: ${t.text}`).join('\n')}`,
+      };
+
+      const res = await fetch(`${API}/leads`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to save lead');
+      }
+
+      const created = await res.json();
+      setAutoCallCreatedLead(created);
+      setAutoCallStep('CONVERTED');
+      loadLeads();
+      loadPipelineLeads();
+
+      const successAnnouncement =
+        aiLang === 'ta'
+          ? `🎉 வாடிக்கையாளர் ${autoCallCustomer.name} வெற்றிகரமாக Supabase CRM-ல் Qualified Lead-ஆக மாற்றப்பட்டுவிட்டார்! பைப்லைன் மற்றும் டேஷ்போர்டில் புதுப்பிக்கப்பட்டது.`
+          : `🎉 Customer ${autoCallCustomer.name} successfully converted to Qualified Lead in Supabase CRM! Pipeline updated.`;
+
+      speakVoice(successAnnouncement);
+      setSuccess(`🎉 Auto-Call Lead Saved to Supabase: ${autoCallCustomer.name} (₹${(autoCallCustomer.budget || 75000).toLocaleString('en-IN')})`);
+    } catch (err: any) {
+      console.error('AutoCall lead conversion error:', err);
+      setError(`⚠️ Lead conversion failed: ${err.message || 'Error'}`);
+    } finally {
+      setIsAutoCallSaving(false);
+    }
+  }
+
+  function endAutoCall() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (autoCallTimerRef.current) {
+      clearInterval(autoCallTimerRef.current);
+    }
+    setAutoCallIsSpeaking(false);
+    setAutoCallIsListening(false);
+    setShowAutoCallModal(false);
+    setAutoCallStep('IDLE');
+  }
+
+  function toggleAutoCallMic() {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError('⚠️ Speech Recognition is not supported in this browser. Please use Google Chrome.');
+      return;
+    }
+
+    if (autoCallIsListening) {
+      try {
+        autoCallRecognitionRef.current?.stop();
+      } catch {}
+      setAutoCallIsListening(false);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = aiLang === 'ta' ? 'ta-IN' : 'en-IN';
+
+      recognition.onstart = () => {
+        setAutoCallIsListening(true);
+      };
+
+      recognition.onresult = (event: any) => {
+        setAutoCallIsListening(false);
+        const transcript = event.results?.[0]?.[0]?.transcript;
+        if (transcript) {
+          handleAutoCallCustomerReply(transcript);
+        }
+      };
+
+      recognition.onerror = () => {
+        setAutoCallIsListening(false);
+      };
+
+      recognition.onend = () => {
+        setAutoCallIsListening(false);
+      };
+
+      autoCallRecognitionRef.current = recognition;
+      recognition.start();
+    } catch (err: any) {
+      setAutoCallIsListening(false);
+      setError(`Microphone error: ${err.message || 'Permission denied'}`);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 1-CLICK CALL CLIENT ACTION (Launches phone dialer on desktop/mobile)
   // ---------------------------------------------------------------------------
   function callClient(lead: Lead | { name: string; phone?: string | null }) {
@@ -1457,6 +1787,76 @@ export default function App() {
           showAddLeadBtn: true,
         };
       }
+    }
+
+    // 0F. DEDICATED AUTO-CALL & TALK CUSTOMER TO CONVERT AS LEAD
+    // ("auto call talk customer convert as lead", "auto call customer", "talk customer", "ஆட்டோ கால்")
+    const isAutoCallIntent =
+      qLower.includes('auto call') ||
+      qLower.includes('autocall') ||
+      qLower.includes('call talk') ||
+      qLower.includes('talk customer') ||
+      qLower.includes('convert as lead') ||
+      qLower.includes('convert to lead') ||
+      qLower.includes('convert lead') ||
+      qLower.includes('call customer') ||
+      qLower.includes('talk to customer') ||
+      qLower.includes('voice call') ||
+      qLower.includes('auto-call') ||
+      qLower.includes('ஆட்டோ கால்') ||
+      qLower.includes('கஸ்டமர் கால்') ||
+      qLower.includes('தானியங்கி அழைப்பு') ||
+      qLower.includes('பேசி லீட்') ||
+      qLower.includes('வாடிக்கையாளர் அழைப்பு');
+
+    if (isAutoCallIntent) {
+      const cleanedTarget = qLower
+        .replace(/(chat|bot|will|auto|call|talk|customer|convert|as|to|lead|now|phone|ஆட்டோ|கால்|கஸ்டமர்|பேசி|லீட்)/gi, ' ')
+        .trim();
+
+      let targetLead: Lead | undefined;
+      if (cleanedTarget.length >= 2) {
+        targetLead = allLeads.find(
+          (l) =>
+            String(l.name || '').toLowerCase().includes(cleanedTarget) ||
+            String(l.company || '').toLowerCase().includes(cleanedTarget) ||
+            String(l.phone || '').includes(cleanedTarget)
+        );
+      }
+      if (!targetLead) {
+        targetLead = allLeads.find((l) => Boolean(l.phone && (l.status === 'PROPOSAL' || l.status === 'QUALIFIED' || l.priority === 'HIGH'))) || allLeads[0];
+      }
+
+      // Automatically launch the interactive Auto-Call Voice Agent!
+      setTimeout(() => {
+        startAutoCall(targetLead ? {
+          name: targetLead.name,
+          phone: targetLead.phone || '9884933079',
+          company: targetLead.company || 'Enterprise Prospect',
+          city: targetLead.city || 'Chennai',
+          serviceInterest: targetLead.serviceInterest || 'Custom Web & Software Development',
+          budget: Number(targetLead.estimatedValue) || 75000,
+          priority: targetLead.priority || 'HIGH',
+          leadId: targetLead.id,
+        } : undefined);
+      }, 400);
+
+      const targetName = targetLead?.name || 'Karthik Swaminathan';
+      const targetPhone = formatDisplayPhone(targetLead?.phone) || '9884933079';
+      const targetCompany = targetLead?.company || 'Apex Digital Systems';
+      const estBudget = Number(targetLead?.estimatedValue) || 75000;
+
+      return {
+        id,
+        role: 'bot',
+        time,
+        content: isTa
+          ? `🎙️ *Nexus AI வாய்ஸ் ஆட்டோ-கால் ஏஜென்ட் துவக்கப்பட்டது! (AI Voice Auto-Caller Launched)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n📞 *அழைக்கப்படும் வாடிக்கையாளர்*: **${targetName}** (${targetCompany})\n📱 *தொலைபேசி எண்*: **${targetPhone}**\n🌐 *குரல் எஞ்சின்*: **தமிழ் + ஆங்கிலம் (Web Speech API - 100% Free)**\n💰 *மதிப்பிடப்பட்ட பட்ஜெட்*: **₹${estBudget.toLocaleString('en-IN')}**\n\n⚡ *தானியங்கி அழைப்பு செயல்முறை (4-Step Workflow)*:\n1. 🔔 **Auto-Dialing**: வாடிக்கையாளருக்கு தானாக அழைப்பு விடுக்கப்பட்டு ரிங் ஆகிறது.\n2. 🗣️ **Live Voice Talk**: AI வாய்ஸ் ஏஜென்ட் தமிழில் வாடிக்கையாளருடன் பேசி தேவையான சாப்ட்வேர் / வெப்சைட் மற்றும் பட்ஜெட்டை அறிகிறது.\n3. 📝 **Transcript Capture**: வாடிக்கையாளர் தரும் பதில்கள் நேரடியாக உரைவடிவில் பதியப்பட்டு (Transcript) கணக்கிடப்படுகிறது.\n4. 🚀 **Auto-Convert to Lead**: முழு உரையாடல் மற்றும் விபரங்களுடன் Supabase PostgreSQL CRM-ல் **Qualified Lead**-ஆக உடனே மாற்றப்படுகிறது!\n\n👇 *நேரடி அழைப்பு சாளரம் திரையில் திறந்துவிட்டது! கீழே உள்ள கார்டிலும் நீங்கள் நேரடியாக இயக்கலாம்:*`
+          : `🎙️ *Nexus AI Voice Auto-Call Agent Launched! (Call & Talk Customer)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n📞 *Target Customer*: **${targetName}** (${targetCompany})\n📱 *Phone Number*: **${targetPhone}**\n🌐 *Voice Engine*: **Tamil + English Bilingual (Web Speech API)**\n💰 *Target Budget*: **₹${estBudget.toLocaleString('en-IN')}**\n\n⚡ *Automated Workflow*:\n1. 🔔 **Auto-Dial**: Dials customer with animated telephony ringing wave.\n2. 🗣️ **Live Voice Talk**: AI Agent speaks bilingual Tamil/English to discover project scope & budget.\n3. 👂 **STT Voice Capture**: Customer replies via mic or 1-touch simulated speech chips.\n4. 🚀 **Auto-Convert to Supabase Lead**: Automatically saves as a Qualified Lead in Supabase with complete call transcript!\n\n👇 *Interactive Voice Call dialog is active on your screen:*`,
+        leads: targetLead ? [targetLead] : allLeads.slice(0, 4),
+        showViewAllBtn: true,
+        totalAvailable: activeTotal,
+      };
     }
 
     // 0D. DEDICATED CALL CLIENT INTENT ("chat bot will call clinet", "call client", "call lead", "phone client")
@@ -3060,6 +3460,15 @@ export default function App() {
               <span>AI Assistant</span>
               <span className="pulse-indicator" style={{ width: '7px', height: '7px' }}></span>
             </button>
+            <button
+              type="button"
+              style={{ background: 'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)', color: '#047857', border: '1px solid #a7f3d0', borderRadius: '6px', padding: '5px 11px', fontSize: '11.5px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' }}
+              onClick={() => startAutoCall()}
+              title="Launch AI Voice Auto-Call Agent (Talk Customer & Convert to Lead)"
+            >
+              <Headphones size={14} color="#059669" />
+              <span>AI Auto-Call</span>
+            </button>
             <span className="today">Chennai · India</span>
             <button type="button" className="icon-btn" title="Notifications">
               <Bell size={18} />
@@ -3126,6 +3535,15 @@ export default function App() {
                   style={{ background: '#fff' }}
                 >
                   <Download size={16} /> Export Excel
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  style={{ background: 'linear-gradient(135deg, #059669 0%, #047857 100%)', borderColor: '#047857', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
+                  onClick={() => startAutoCall()}
+                  title="Auto Call & Talk to Customer -> Convert as Lead in Supabase"
+                >
+                  <Headphones size={16} /> AI Auto-Call Agent
                 </button>
                 <button
                   className="primary"
@@ -3275,6 +3693,14 @@ export default function App() {
                       <button
                         type="button"
                         className="ai-chip"
+                        style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 800 }}
+                        onClick={() => handleAiSend('auto call talk customer convert as lead')}
+                      >
+                        🎙️ ஆட்டோ கால் & லீட் மாற்றம் (AI Auto-Call)
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
                         style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
                         onClick={() => handleAiSend(`leads ${totalLeads || 860} nos chat bot`)}
                       >
@@ -3349,6 +3775,14 @@ export default function App() {
                         onClick={() => handleAiSend('give live demo')}
                       >
                         ✨ Interactive Live Demo
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 800 }}
+                        onClick={() => handleAiSend('auto call talk customer convert as lead')}
+                      >
+                        🎙️ AI Auto-Call & Convert Lead
                       </button>
                       <button
                         type="button"
@@ -3441,15 +3875,26 @@ export default function App() {
                                 </small>
                                 <div className="ai-card-actions">
                                   {l.phone && (
-                                    <button
-                                      type="button"
-                                      className="btn-xs"
-                                      style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', padding: '3px 8px', fontSize: '10.5px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-                                      onClick={() => callClient(l)}
-                                      title={`Call client ${l.name} on ${l.phone}`}
-                                    >
-                                      <Phone size={11} /> Call
-                                    </button>
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="btn-xs"
+                                        style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', padding: '3px 8px', fontSize: '10.5px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                        onClick={() => callClient(l)}
+                                        title={`Call client ${l.name} on ${l.phone}`}
+                                      >
+                                        <Phone size={11} /> Call
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn-xs"
+                                        style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', padding: '3px 8px', fontSize: '10.5px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                        onClick={() => startAutoCall(l)}
+                                        title={`AI Voice Auto-Call ${l.name} and talk to convert`}
+                                      >
+                                        <Headphones size={11} /> Auto-Call
+                                      </button>
+                                    </>
                                   )}
                                   <button
                                     type="button"
@@ -5792,15 +6237,26 @@ export default function App() {
                           </small>
                           <div className="ai-card-actions">
                             {l.phone && (
-                              <button
-                                type="button"
-                                className="btn-xs"
-                                style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', padding: '3px 7px', fontSize: '10px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-                                onClick={() => callClient(l)}
-                                title={`Call client ${l.name} on ${l.phone}`}
-                              >
-                                <Phone size={11} /> Call
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn-xs"
+                                  style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', padding: '3px 7px', fontSize: '10px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                  onClick={() => callClient(l)}
+                                  title={`Call client ${l.name} on ${l.phone}`}
+                                >
+                                  <Phone size={11} /> Call
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-xs"
+                                  style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', padding: '3px 7px', fontSize: '10px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                  onClick={() => startAutoCall(l)}
+                                  title={`AI Voice Auto-Call ${l.name} and talk to convert`}
+                                >
+                                  <Headphones size={11} /> Auto-Call
+                                </button>
+                              </>
                             )}
                             <button
                               type="button"
@@ -6000,6 +6456,14 @@ export default function App() {
                 <button
                   type="button"
                   className="ai-chip"
+                  style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 800 }}
+                  onClick={() => handleAiSend('auto call talk customer convert as lead')}
+                >
+                  🎙️ ஆட்டோ கால் & லீட் மாற்றம் (AI Auto-Call)
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
                   style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
                   onClick={() => handleAiSend(`leads ${totalLeads || 860} nos chat bot`)}
                 >
@@ -6074,6 +6538,14 @@ export default function App() {
                   onClick={() => handleAiSend('give live demo')}
                 >
                   ✨ Interactive Live Demo
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 800 }}
+                  onClick={() => handleAiSend('auto call talk customer convert as lead')}
+                >
+                  🎙️ AI Auto-Call & Convert Lead
                 </button>
                 <button
                   type="button"
@@ -6477,6 +6949,607 @@ export default function App() {
                   ? 'Importing...'
                   : `Import ${bulkRows.length} Leads ${selectedSheet === 'ALL' && bulkSheets.length > 1 ? `(All ${bulkSheets.length} Sheets)` : selectedSheet !== 'ALL' ? `(${selectedSheet})` : ''}`}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: AI VOICE AUTO-CALL & LEAD CONVERTER */}
+      {showAutoCallModal && (
+        <div
+          className="modal-backdrop"
+          style={{
+            zIndex: 11000,
+            background: 'rgba(15, 23, 42, 0.78)',
+            backdropFilter: 'blur(5px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            className="modal"
+            style={{
+              maxWidth: '820px',
+              width: '100%',
+              maxHeight: '94vh',
+              display: 'flex',
+              flexDirection: 'column',
+              padding: '0',
+              overflow: 'hidden',
+              borderRadius: '16px',
+              border: '1px solid #334155',
+              boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.5)',
+              background: '#0f172a',
+              color: '#f8fafc',
+            }}
+          >
+            {/* Modal Head */}
+            <div
+              style={{
+                padding: '18px 24px',
+                background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
+                borderBottom: '1px solid #334155',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                <div
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '12px',
+                    background: autoCallStep === 'CONNECTED' ? '#065f46' : autoCallStep === 'CONVERTED' ? '#581c87' : '#1e3a8a',
+                    border: `1px solid ${autoCallStep === 'CONNECTED' ? '#10b981' : autoCallStep === 'CONVERTED' ? '#a855f7' : '#3b82f6'}`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: autoCallStep === 'CONNECTED' ? '0 0 16px rgba(16, 185, 129, 0.4)' : 'none',
+                  }}
+                >
+                  {autoCallStep === 'CONNECTED' ? (
+                    <Headphones size={22} color="#34d399" />
+                  ) : autoCallStep === 'CONVERTED' ? (
+                    <Sparkles size={22} color="#c084fc" />
+                  ) : (
+                    <PhoneCall size={22} color="#60a5fa" />
+                  )}
+                </div>
+                <div>
+                  <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    🎙️ Nexus AI Voice Calling Agent
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        padding: '2px 8px',
+                        borderRadius: '12px',
+                        background: '#0284c7',
+                        color: '#fff',
+                      }}
+                    >
+                      Bilingual Tamil + English
+                    </span>
+                  </h2>
+                  <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#94a3b8' }}>
+                    Auto-calls customer, discovers software requirements & budget, and registers Qualified Lead in Supabase CRM
+                  </p>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={toggleAiLang}
+                  style={{
+                    background: '#1e293b',
+                    color: '#38bdf8',
+                    border: '1px solid #334155',
+                    borderRadius: '8px',
+                    padding: '6px 12px',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                  title="Switch Language (Tamil / English)"
+                >
+                  {aiLang === 'ta' ? '🌐 தமிழ் (ta-IN)' : '🌐 English (en-IN)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={endAutoCall}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#94a3b8',
+                    cursor: 'pointer',
+                    fontSize: '22px',
+                    lineHeight: '1',
+                    padding: '4px 8px',
+                  }}
+                  title="Close Dialog"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            {/* Active Telephony Status & Audio Wave Bar */}
+            <div
+              style={{
+                padding: '12px 24px',
+                background: '#1e293b',
+                borderBottom: '1px solid #334155',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                {autoCallStep === 'DIALING' && (
+                  <span style={{ color: '#fbbf24', fontSize: '13px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#fbbf24', animation: 'pulse 1s infinite' }}></span>
+                    📞 Dialing {formatDisplayPhone(autoCallCustomer.phone)}... Ringing (அழைக்கிறது)...
+                  </span>
+                )}
+                {autoCallStep === 'CONNECTED' && (
+                  <span style={{ color: '#34d399', fontSize: '13px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#10b981', boxShadow: '0 0 10px #10b981' }}></span>
+                    🟢 CALL ACTIVE • {Math.floor(autoCallDuration / 60)}:{String(autoCallDuration % 60).padStart(2, '0')}
+                  </span>
+                )}
+                {autoCallStep === 'CONVERTED' && (
+                  <span style={{ color: '#c084fc', fontSize: '13px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Sparkles size={16} />
+                    🎉 CONVERTED TO QUALIFIED LEAD IN SUPABASE!
+                  </span>
+                )}
+              </div>
+
+              {/* Audio Wave Visualizer */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '3px', height: '20px' }}>
+                  {[12, 22, 16, 26, 14].map((h, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        width: '3.5px',
+                        height: (autoCallIsSpeaking || autoCallIsListening) ? `${h}px` : '6px',
+                        background: autoCallIsSpeaking ? '#38bdf8' : autoCallIsListening ? '#34d399' : '#64748b',
+                        borderRadius: '3px',
+                        transition: 'height 0.15s ease',
+                      }}
+                    />
+                  ))}
+                </div>
+                <span style={{ fontSize: '11px', color: '#cbd5e1', fontWeight: 500 }}>
+                  {autoCallIsSpeaking
+                    ? '🎙️ AI Speaking Aloud (Tamil/Eng)'
+                    : autoCallIsListening
+                    ? '👂 Listening to Customer Voice...'
+                    : '⚡ Standby (Ready for Reply)'}
+                </span>
+              </div>
+            </div>
+
+            {/* Target Customer Info Header (Editable) */}
+            <div
+              style={{
+                padding: '12px 24px',
+                background: '#090d16',
+                borderBottom: '1px solid #1e293b',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                gap: '12px',
+                fontSize: '12px',
+              }}
+            >
+              <div>
+                <label style={{ color: '#94a3b8', fontSize: '10.5px', display: 'block', marginBottom: '2px' }}>👤 Customer Name</label>
+                <input
+                  type="text"
+                  value={autoCallCustomer.name}
+                  onChange={(e) => setAutoCallCustomer({ ...autoCallCustomer, name: e.target.value })}
+                  style={{ width: '100%', background: '#1e293b', color: '#f8fafc', border: '1px solid #334155', borderRadius: '6px', padding: '5px 8px', fontSize: '12px', fontWeight: 600 }}
+                  placeholder="e.g. Karthik Swaminathan"
+                />
+              </div>
+              <div>
+                <label style={{ color: '#94a3b8', fontSize: '10.5px', display: 'block', marginBottom: '2px' }}>📞 Phone Number</label>
+                <input
+                  type="text"
+                  value={autoCallCustomer.phone}
+                  onChange={(e) => setAutoCallCustomer({ ...autoCallCustomer, phone: e.target.value })}
+                  style={{ width: '100%', background: '#1e293b', color: '#38bdf8', border: '1px solid #334155', borderRadius: '6px', padding: '5px 8px', fontSize: '12px', fontWeight: 600 }}
+                  placeholder="9884933079"
+                />
+              </div>
+              <div>
+                <label style={{ color: '#94a3b8', fontSize: '10.5px', display: 'block', marginBottom: '2px' }}>🏢 Company / Business</label>
+                <input
+                  type="text"
+                  value={autoCallCustomer.company}
+                  onChange={(e) => setAutoCallCustomer({ ...autoCallCustomer, company: e.target.value })}
+                  style={{ width: '100%', background: '#1e293b', color: '#f8fafc', border: '1px solid #334155', borderRadius: '6px', padding: '5px 8px', fontSize: '12px' }}
+                  placeholder="Apex Digital Systems"
+                />
+              </div>
+              <div>
+                <label style={{ color: '#94a3b8', fontSize: '10.5px', display: 'block', marginBottom: '2px' }}>📍 Location / City</label>
+                <input
+                  type="text"
+                  value={autoCallCustomer.city}
+                  onChange={(e) => setAutoCallCustomer({ ...autoCallCustomer, city: e.target.value })}
+                  style={{ width: '100%', background: '#1e293b', color: '#f8fafc', border: '1px solid #334155', borderRadius: '6px', padding: '5px 8px', fontSize: '12px' }}
+                  placeholder="Chennai"
+                />
+              </div>
+            </div>
+
+            {/* Live Conversation Transcript Stream */}
+            <div
+              style={{
+                flex: 1,
+                overflowY: 'auto',
+                padding: '16px 24px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+                background: '#0b1120',
+                minHeight: '220px',
+                maxHeight: '320px',
+              }}
+            >
+              <div style={{ textAlign: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '10.5px', background: '#1e293b', color: '#94a3b8', padding: '3px 10px', borderRadius: '10px', border: '1px solid #334155' }}>
+                  🔒 Live Call Recording & Speech Transcript Stream
+                </span>
+              </div>
+
+              {autoCallTranscript.map((t, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: t.speaker === 'AI' ? 'flex-start' : 'flex-end',
+                    maxWidth: '85%',
+                    alignSelf: t.speaker === 'AI' ? 'flex-start' : 'flex-end',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px', fontSize: '11px', color: '#94a3b8' }}>
+                    {t.speaker === 'AI' ? (
+                      <>
+                        <Bot size={13} color="#38bdf8" />
+                        <span style={{ color: '#38bdf8', fontWeight: 600 }}>Nexus AI Voice Agent</span>
+                      </>
+                    ) : (
+                      <>
+                        <span style={{ color: '#34d399', fontWeight: 600 }}>{autoCallCustomer.name || 'Customer'}</span>
+                        <UserCheck size={13} color="#34d399" />
+                      </>
+                    )}
+                    <span style={{ fontSize: '10px' }}>• {t.time}</span>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: t.speaker === 'AI' ? '4px 14px 14px 14px' : '14px 4px 14px 14px',
+                      background: t.speaker === 'AI' ? '#1e293b' : 'linear-gradient(135deg, #065f46 0%, #047857 100%)',
+                      color: '#f8fafc',
+                      fontSize: '13px',
+                      lineHeight: '1.45',
+                      border: `1px solid ${t.speaker === 'AI' ? '#334155' : '#059669'}`,
+                      boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
+                    }}
+                  >
+                    {t.text}
+                  </div>
+
+                  {t.speaker === 'AI' && (
+                    <button
+                      type="button"
+                      onClick={() => speakVoice(t.text)}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#38bdf8',
+                        fontSize: '10.5px',
+                        cursor: 'pointer',
+                        marginTop: '3px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                      }}
+                    >
+                      <Volume2 size={11} /> Listen again
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Customer Reply Interface (Speech STT & 1-Click Discovery Chips) */}
+            <div
+              style={{
+                padding: '14px 24px',
+                background: '#1e293b',
+                borderTop: '1px solid #334155',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: '#94a3b8' }}>
+                  🗣️ Customer Voice Response (Simulated Reply or Mic Input)
+                </span>
+                <span style={{ fontSize: '10.5px', color: '#64748b' }}>Click any chip or speak</span>
+              </div>
+
+              {/* 6 Quick Interactive Customer Reply Simulation Chips */}
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => handleAutoCallCustomerReply('We need a retail billing POS software with barcode scanning and GST invoice for our supermarket, budget is around 85000.')}
+                  style={{ background: '#0f172a', color: '#38bdf8', border: '1px solid #0284c7', borderRadius: '16px', padding: '5px 11px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  💻 Billing POS Software (₹85,000)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAutoCallCustomerReply('We want an e-commerce website with online payment gateway and WhatsApp order alerts, budget around 65000.')}
+                  style={{ background: '#0f172a', color: '#34d399', border: '1px solid #059669', borderRadius: '16px', padding: '5px 11px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  🛒 E-Commerce & Payment (₹65,000)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAutoCallCustomerReply('We need a native mobile app for Android and iOS with AWS cloud setup, budget is 150000.')}
+                  style={{ background: '#0f172a', color: '#c084fc', border: '1px solid #9333ea', borderRadius: '16px', padding: '5px 11px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  📱 Mobile App & Cloud (₹1,50,000)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAutoCallCustomerReply('Need complete office WiFi, network router setup, and CCTV integration for our Chennai office, budget 95000.')}
+                  style={{ background: '#0f172a', color: '#fbbf24', border: '1px solid #d97706', borderRadius: '16px', padding: '5px 11px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  🏢 Network Infra & WiFi (₹95,000)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAutoCallCustomerReply('Confirmed budget is 75000 rupees. Please register and send official quotation.')}
+                  style={{ background: '#0f172a', color: '#f472b6', border: '1px solid #db2777', borderRadius: '16px', padding: '5px 11px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  💰 Confirm Deal (₹75,000)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAutoCallCustomerReply('Urgent requirement! We want to start the project immediately this week.')}
+                  style={{ background: '#0f172a', color: '#f87171', border: '1px solid #dc2626', borderRadius: '16px', padding: '5px 11px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  🔥 Urgent High Priority
+                </button>
+              </div>
+
+              {/* Text / Speech Input Bar */}
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={toggleAutoCallMic}
+                  style={{
+                    background: autoCallIsListening ? '#dc2626' : '#0284c7',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '8px 12px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                  title="Speak into microphone"
+                >
+                  {autoCallIsListening ? <MicOff size={15} /> : <Mic size={15} />}
+                  <span>{autoCallIsListening ? 'Listening...' : 'Speak'}</span>
+                </button>
+
+                <input
+                  type="text"
+                  value={autoCallCustomerInput}
+                  onChange={(e) => setAutoCallCustomerInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAutoCallCustomerReply(autoCallCustomerInput);
+                    }
+                  }}
+                  placeholder="Or type customer reply in Tamil or English..."
+                  style={{
+                    flex: 1,
+                    background: '#0f172a',
+                    color: '#f8fafc',
+                    border: '1px solid #334155',
+                    borderRadius: '8px',
+                    padding: '8px 12px',
+                    fontSize: '12.5px',
+                  }}
+                />
+
+                <button
+                  type="button"
+                  onClick={() => handleAutoCallCustomerReply(autoCallCustomerInput)}
+                  style={{
+                    background: '#10b981',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '8px 16px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  <Send size={13} />
+                  <span>Send</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Live Captured Lead Metadata Preview */}
+            <div
+              style={{
+                padding: '12px 24px',
+                background: '#090d16',
+                borderTop: '1px solid #1e293b',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                gap: '10px',
+                fontSize: '11px',
+              }}
+            >
+              <div style={{ background: '#1e293b', padding: '6px 10px', borderRadius: '6px' }}>
+                <span style={{ color: '#94a3b8', display: 'block', fontSize: '9.5px' }}>IDENTIFIED SERVICE</span>
+                <b style={{ color: '#38bdf8' }}>{autoCallCustomer.serviceInterest}</b>
+              </div>
+              <div style={{ background: '#1e293b', padding: '6px 10px', borderRadius: '6px' }}>
+                <span style={{ color: '#94a3b8', display: 'block', fontSize: '9.5px' }}>DISCOVERED BUDGET</span>
+                <b style={{ color: '#34d399' }}>₹{autoCallCustomer.budget.toLocaleString('en-IN')}</b>
+              </div>
+              <div style={{ background: '#1e293b', padding: '6px 10px', borderRadius: '6px' }}>
+                <span style={{ color: '#94a3b8', display: 'block', fontSize: '9.5px' }}>CRM PRIORITY</span>
+                <b style={{ color: '#f59e0b' }}>🔥 {autoCallCustomer.priority}</b>
+              </div>
+              <div style={{ background: '#1e293b', padding: '6px 10px', borderRadius: '6px' }}>
+                <span style={{ color: '#94a3b8', display: 'block', fontSize: '9.5px' }}>SUPABASE STATUS</span>
+                <b style={{ color: '#a855f7' }}>⚡ QUALIFIED (Auto)</b>
+              </div>
+            </div>
+
+            {/* Action Footer */}
+            <div
+              style={{
+                padding: '14px 24px',
+                background: '#0f172a',
+                borderTop: '1px solid #334155',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '10px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={endAutoCall}
+                style={{
+                  background: '#1e293b',
+                  color: '#ef4444',
+                  border: '1px solid #7f1d1d',
+                  borderRadius: '8px',
+                  padding: '8px 16px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <Phone size={13} />
+                <span>🔴 End Call</span>
+              </button>
+
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {autoCallStep === 'CONVERTED' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (autoCallCreatedLead) {
+                          convertLeadToProject(autoCallCreatedLead);
+                        }
+                        endAutoCall();
+                        setSection('Projects');
+                      }}
+                      style={{
+                        background: 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)',
+                        color: '#fff',
+                        border: 'none',
+                        borderRadius: '8px',
+                        padding: '8px 18px',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        boxShadow: '0 4px 12px rgba(124, 58, 237, 0.4)',
+                      }}
+                    >
+                      <Rocket size={15} />
+                      <span>🚀 Convert to Active Project Client</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (autoCallCreatedLead) {
+                          openWhatsApp(autoCallCreatedLead, 'ORDER');
+                        }
+                      }}
+                      style={{
+                        background: '#15803d',
+                        color: '#fff',
+                        border: 'none',
+                        borderRadius: '8px',
+                        padding: '8px 14px',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                      }}
+                    >
+                      <MessageCircle size={14} />
+                      <span>💬 Send WhatsApp Confirmation</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={saveAutoCallAsLead}
+                    disabled={isAutoCallSaving}
+                    style={{
+                      background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: '8px',
+                      padding: '9px 20px',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '7px',
+                      boxShadow: '0 4px 14px rgba(5, 150, 105, 0.4)',
+                    }}
+                  >
+                    <Rocket size={16} />
+                    <span>{isAutoCallSaving ? 'Saving to Supabase CRM...' : '🚀 Save & Convert as Lead in Supabase'}</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
