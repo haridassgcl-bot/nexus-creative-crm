@@ -1823,7 +1823,7 @@ export default function App() {
     }
 
     // 0G. DEDICATED EXCEL EXPORT INTENT
-    // ("Export execl download all data", "export all leads", "download all data", "download excel", "எக்செல் டவுன்லோடு")
+    // ("Export execl download all data", "export all leads", "download all data", "download excel", "no button showing", "i nee download")
     const isExportIntent =
       qLower.includes('export') ||
       qLower.includes('download all') ||
@@ -1833,10 +1833,14 @@ export default function App() {
       qLower.includes('excel download') ||
       qLower.includes('i want download') ||
       qLower.includes('want download') ||
+      qLower.includes('i nee download') ||
+      qLower.includes('need download') ||
+      qLower.includes('no button') ||
+      qLower.includes('button showing') ||
       qLower.includes('download') ||
+      qLower.includes('பதிவிறக்கம்') ||
       qLower.includes('எக்செல்') ||
-      qLower.includes('டவுன்லோடு') ||
-      qLower.includes('பதிவிறக்கம்');
+      qLower.includes('டவுன்லோடு');
 
     if (isExportIntent) {
       setTimeout(() => {
@@ -3579,6 +3583,32 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <div style={{ padding: '12px 6px 0', borderTop: '1px solid #27344a' }}>
+          <button
+            type="button"
+            onClick={exportLeadsToExcel}
+            style={{
+              width: '100%',
+              background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+              border: '1px solid #10b981',
+              color: '#ffffff',
+              borderRadius: '8px',
+              padding: '10px 10px',
+              fontSize: '12px',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              boxShadow: '0 4px 12px rgba(5, 150, 105, 0.4)',
+              transition: 'all 0.15s ease',
+            }}
+            title={`Download all ${totalLeads || 860} leads in database to Excel (.xlsx)`}
+          >
+            <Download size={15} color="#fff" /> 📥 Export All Data
+          </button>
+        </div>
         <div className="sidebar-bottom">
           <div className="avatar">HR</div>
           <div className="user-meta">
@@ -3630,6 +3660,64 @@ export default function App() {
         </header>
 
         <div className="content">
+          {/* Global Quick Action Banner: Download All Data */}
+          <div
+            style={{
+              background: 'linear-gradient(135deg, #065f46 0%, #047857 50%, #059669 100%)',
+              color: '#ffffff',
+              padding: '12px 20px',
+              borderRadius: '10px',
+              marginBottom: '20px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              boxShadow: '0 4px 14px rgba(4, 120, 87, 0.25)',
+              border: '1px solid #10b981',
+              flexWrap: 'wrap',
+              gap: '12px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              <div style={{ background: 'rgba(255,255,255,0.2)', padding: '9px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Download size={22} color="#ffffff" />
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <b style={{ fontSize: '15px', color: '#ffffff', letterSpacing: '0.3px' }}>
+                    📥 Download All CRM Data ({totalLeads || 860} Leads)
+                  </b>
+                  <span style={{ background: '#34d399', color: '#064e3b', fontSize: '10px', fontWeight: 800, padding: '2px 7px', borderRadius: '12px' }}>
+                    EXCEL .XLSX
+                  </span>
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#d1fae5', marginTop: '2px' }}>
+                  முழுமையான அனைத்து {totalLeads || 860} லீட்களும் எக்செல் கோப்பாக ஒரே கிளிக்கில் பதிவிறக்கம் செய்ய (All Leads, Phone, Email, Deal Value)
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={exportLeadsToExcel}
+              style={{
+                background: '#ffffff',
+                color: '#065f46',
+                border: '0',
+                padding: '9px 20px',
+                borderRadius: '7px',
+                fontWeight: 800,
+                fontSize: '13px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+              }}
+              title="Click to download all leads as Microsoft Excel (.xlsx)"
+            >
+              <Download size={16} color="#059669" /> 📥 DOWNLOAD ALL DATA NOW
+            </button>
+          </div>
+
           {/* Welcome Bar */}
           <div className="welcome">
             <div>
@@ -4346,6 +4434,24 @@ export default function App() {
                         onChange={(e) => setQ(e.target.value)}
                       />
                     </div>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={exportLeadsToExcel}
+                      style={{
+                        background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                        borderColor: '#047857',
+                        color: '#fff',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        boxShadow: '0 2px 6px rgba(5,150,105,0.25)',
+                      }}
+                      title="Download all leads in CRM database to Excel (.xlsx)"
+                    >
+                      <Download size={15} /> 📥 Download All Data ({totalLeads || 860})
+                    </button>
                     <button
                       className="outline"
                       onClick={() => setShowLeadModal(true)}
@@ -6384,6 +6490,15 @@ export default function App() {
             <div className="ai-header-actions">
               <button
                 type="button"
+                className="ai-engine-toggle"
+                onClick={exportLeadsToExcel}
+                title="Download all leads to Excel (.xlsx)"
+                style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 800 }}
+              >
+                <Download size={13} /> 📥 Export All
+              </button>
+              <button
+                type="button"
                 className="ai-lang-toggle"
                 onClick={toggleAiLang}
                 title="Switch between Tamil and English"
@@ -6417,6 +6532,45 @@ export default function App() {
                 : '⚡ Smart Engine: Real-time Supabase CRM Data Linked'}
             </span>
             <span style={{ fontSize: '10px', opacity: 0.8 }}>100% Free</span>
+          </div>
+
+          {/* Direct 1-Click Export Bar Inside AI Assistant */}
+          <div
+            style={{
+              background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+              padding: '9px 14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              borderBottom: '1px solid #10b981',
+            }}
+          >
+            <div style={{ color: '#fff', fontSize: '11px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Download size={15} color="#6ee7b7" />
+              <span>{aiLang === 'ta' ? `அனைத்து ${totalLeads || 860} லீட்கள் எக்செல்:` : `All ${totalLeads || 860} CRM Leads:`}</span>
+            </div>
+            <button
+              type="button"
+              onClick={exportLeadsToExcel}
+              style={{
+                background: '#ffffff',
+                color: '#065f46',
+                border: '0',
+                padding: '5px 12px',
+                borderRadius: '5px',
+                fontWeight: 800,
+                fontSize: '11px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                boxShadow: '0 2px 4px rgba(0,0,0,0.15)',
+              }}
+              title="Download all leads in CRM as Excel (.xlsx)"
+            >
+              <Download size={12} color="#059669" /> 📥 {aiLang === 'ta' ? 'பதிவிறக்கு (Download)' : 'Download All .xlsx'}
+            </button>
           </div>
 
           {/* Messages */}
