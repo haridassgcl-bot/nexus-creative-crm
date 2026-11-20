@@ -1831,8 +1831,12 @@ export default function App() {
       qLower.includes('download excel') ||
       qLower.includes('execl') ||
       qLower.includes('excel download') ||
+      qLower.includes('i want download') ||
+      qLower.includes('want download') ||
+      qLower.includes('download') ||
       qLower.includes('எக்செல்') ||
-      qLower.includes('டவுன்லோடு');
+      qLower.includes('டவுன்லோடு') ||
+      qLower.includes('பதிவிறக்கம்');
 
     if (isExportIntent) {
       setTimeout(() => {
@@ -2609,6 +2613,7 @@ export default function App() {
         exportSourceLeads = pool.filter((l) => selectedLeadIds.includes(l.id));
       } else {
         // 2. Fetch ALL leads from CRM database with active search/filters
+        // Multi-page loop ensures fetching all records even if backend paginates at 250 or 5000
         const params = new URLSearchParams();
         if (q) params.set('q', q);
         if (statusFilter) params.set('status', statusFilter);
@@ -2617,18 +2622,38 @@ export default function App() {
         if (priorityFilter) params.set('priority', priorityFilter);
         if (sourceFilter) params.set('source', sourceFilter);
         params.set('all', 'true');
-        params.set('limit', '50000');
-        params.set('page', '1');
+        params.set('limit', '5000');
 
         if (token) {
-          const r = await fetch(`${API}/crm/leads?${params.toString()}`, {
-            headers: authHeaders,
-          });
-          if (r.ok) {
+          let currentPage = 1;
+          let fetchedItems: Lead[] = [];
+          let totalCount = 0;
+          let hasMore = true;
+
+          while (hasMore && currentPage <= 50) {
+            params.set('page', String(currentPage));
+            const r = await fetch(`${API}/crm/leads?${params.toString()}`, {
+              headers: authHeaders,
+            });
+            if (!r.ok) break;
             const d = await r.json();
-            if (Array.isArray(d.items) && d.items.length > 0) {
-              exportSourceLeads = d.items;
+            const items: Lead[] = Array.isArray(d.items) ? d.items : [];
+            totalCount = Number(d.total) || totalCount;
+            fetchedItems = fetchedItems.concat(items);
+
+            if (totalCount > 0) {
+              setSuccess(`⏳ Fetching CRM database: ${fetchedItems.length} of ${totalCount} leads...`);
             }
+
+            if (!items.length || (totalCount > 0 && fetchedItems.length >= totalCount) || items.length < 200) {
+              hasMore = false;
+            } else {
+              currentPage++;
+            }
+          }
+
+          if (fetchedItems.length > 0) {
+            exportSourceLeads = fetchedItems;
           }
         }
 
@@ -3696,8 +3721,35 @@ export default function App() {
 
             return (
               <div className="stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-                <div className="stat">
-                  <span>Total Leads</span>
+                <div className="stat" style={{ position: 'relative' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                    <span>Total Leads</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        exportLeadsToExcel();
+                      }}
+                      className="primary"
+                      style={{
+                        padding: '3px 8px',
+                        fontSize: '11px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                        borderColor: '#047857',
+                        color: '#fff',
+                        fontWeight: 700,
+                        borderRadius: '5px',
+                        cursor: 'pointer',
+                        boxShadow: '0 2px 4px rgba(5, 150, 105, 0.2)',
+                      }}
+                      title={`Download all ${actualTotal} leads in database to Excel (.xlsx)`}
+                    >
+                      <Download size={12} /> Export All ({actualTotal})
+                    </button>
+                  </div>
                   <b>{actualTotal.toLocaleString('en-IN')}</b>
                   <small>Prospects in CRM ({actualTotal} leads)</small>
                 </div>
@@ -3809,6 +3861,14 @@ export default function App() {
                       <button
                         type="button"
                         className="ai-chip"
+                        style={{ background: 'linear-gradient(135deg, #059669 0%, #047857 100%)', color: '#fff', borderColor: '#047857', fontWeight: 800, boxShadow: '0 2px 6px rgba(5,150,105,0.25)' }}
+                        onClick={() => handleAiSend('export execl download all data')}
+                      >
+                        📥 அனைத்து லீட்களும் எக்செல் டவுன்லோடு (Export All)
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
                         style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a', fontWeight: 700 }}
                         onClick={() => handleAiSend('give live demo')}
                       >
@@ -3821,14 +3881,6 @@ export default function App() {
                         onClick={() => handleAiSend('voice agent call to orginal take lead automate')}
                       >
                         📞 உண்மையான போன் கால் & லீட் (Call Original)
-                      </button>
-                      <button
-                        type="button"
-                        className="ai-chip"
-                        style={{ background: '#fef3c7', color: '#92400e', borderColor: '#fde68a', fontWeight: 800 }}
-                        onClick={() => handleAiSend('export execl download all data')}
-                      >
-                        📥 அனைத்து லீட்களும் எக்செல் டவுன்லோடு (Export All)
                       </button>
                       <button
                         type="button"
@@ -3903,6 +3955,14 @@ export default function App() {
                       <button
                         type="button"
                         className="ai-chip"
+                        style={{ background: 'linear-gradient(135deg, #059669 0%, #047857 100%)', color: '#fff', borderColor: '#047857', fontWeight: 800, boxShadow: '0 2px 6px rgba(5,150,105,0.25)' }}
+                        onClick={() => handleAiSend('export execl download all data')}
+                      >
+                        📥 Export All Data (Excel .xlsx)
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
                         style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a', fontWeight: 700 }}
                         onClick={() => handleAiSend('give live demo')}
                       >
@@ -3915,14 +3975,6 @@ export default function App() {
                         onClick={() => handleAiSend('voice agent call to orginal take lead automate')}
                       >
                         📞 Call Original & Auto-Take Lead
-                      </button>
-                      <button
-                        type="button"
-                        className="ai-chip"
-                        style={{ background: '#fef3c7', color: '#92400e', borderColor: '#fde68a', fontWeight: 800 }}
-                        onClick={() => handleAiSend('export execl download all data')}
-                      >
-                        📥 Export All Data (Excel .xlsx)
                       </button>
                       <button
                         type="button"
@@ -4169,7 +4221,7 @@ export default function App() {
 
                         {/* If action suggests View All Leads */}
                         {(msg.showViewAllBtn || (msg.leads && msg.leads.length >= 3 && (totalLeads || 854) > msg.leads.length)) && (
-                          <div style={{ marginTop: '10px' }}>
+                          <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                             <button
                               type="button"
                               className="primary"
@@ -4180,6 +4232,14 @@ export default function App() {
                               }}
                             >
                               <UserCheck size={14} /> View All {totalLeads || 854} Leads in CRM Table
+                            </button>
+                            <button
+                              type="button"
+                              className="primary"
+                              style={{ padding: '7px 15px', fontSize: '11.5px', display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg, #059669 0%, #047857 100%)', borderColor: '#047857', color: '#fff', fontWeight: 700 }}
+                              onClick={exportLeadsToExcel}
+                            >
+                              <Download size={14} /> 📥 Download All {totalLeads || 860} Leads (.xlsx)
                             </button>
                           </div>
                         )}
@@ -6535,7 +6595,7 @@ export default function App() {
 
                   {/* If action suggests View All Leads */}
                   {(msg.showViewAllBtn || (msg.leads && msg.leads.length >= 3 && (totalLeads || 854) > msg.leads.length)) && (
-                    <div style={{ marginTop: '10px' }}>
+                    <div style={{ marginTop: '10px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         className="primary"
@@ -6546,6 +6606,14 @@ export default function App() {
                         }}
                       >
                         <UserCheck size={14} /> View All {totalLeads || 854} Leads in CRM Table
+                      </button>
+                      <button
+                        type="button"
+                        className="primary"
+                        style={{ padding: '6px 12px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg, #059669 0%, #047857 100%)', borderColor: '#047857', color: '#fff', fontWeight: 700 }}
+                        onClick={exportLeadsToExcel}
+                      >
+                        <Download size={14} /> 📥 Download All {totalLeads || 860} (.xlsx)
                       </button>
                     </div>
                   )}
@@ -6588,6 +6656,14 @@ export default function App() {
                 <button
                   type="button"
                   className="ai-chip"
+                  style={{ background: 'linear-gradient(135deg, #059669 0%, #047857 100%)', color: '#fff', borderColor: '#047857', fontWeight: 800, boxShadow: '0 2px 6px rgba(5,150,105,0.25)' }}
+                  onClick={() => handleAiSend('export execl download all data')}
+                >
+                  📥 அனைத்து லீட்களும் எக்செல் டவுன்லோடு (Export All)
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
                   style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a', fontWeight: 700 }}
                   onClick={() => handleAiSend('give live demo')}
                 >
@@ -6600,14 +6676,6 @@ export default function App() {
                   onClick={() => handleAiSend('voice agent call to orginal take lead automate')}
                 >
                   📞 உண்மையான போன் கால் & லீட் (Call Original)
-                </button>
-                <button
-                  type="button"
-                  className="ai-chip"
-                  style={{ background: '#fef3c7', color: '#92400e', borderColor: '#fde68a', fontWeight: 800 }}
-                  onClick={() => handleAiSend('export execl download all data')}
-                >
-                  📥 அனைத்து லீட்களும் எக்செல் டவுன்லோடு (Export All)
                 </button>
                 <button
                   type="button"
@@ -6682,6 +6750,14 @@ export default function App() {
                 <button
                   type="button"
                   className="ai-chip"
+                  style={{ background: 'linear-gradient(135deg, #059669 0%, #047857 100%)', color: '#fff', borderColor: '#047857', fontWeight: 800, boxShadow: '0 2px 6px rgba(5,150,105,0.25)' }}
+                  onClick={() => handleAiSend('export execl download all data')}
+                >
+                  📥 Export All Data (Excel .xlsx)
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
                   style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a', fontWeight: 700 }}
                   onClick={() => handleAiSend('give live demo')}
                 >
@@ -6694,14 +6770,6 @@ export default function App() {
                   onClick={() => handleAiSend('voice agent call to orginal take lead automate')}
                 >
                   📞 Call Original & Auto-Take Lead
-                </button>
-                <button
-                  type="button"
-                  className="ai-chip"
-                  style={{ background: '#fef3c7', color: '#92400e', borderColor: '#fde68a', fontWeight: 800 }}
-                  onClick={() => handleAiSend('export execl download all data')}
-                >
-                  📥 Export All Data (Excel .xlsx)
                 </button>
                 <button
                   type="button"
