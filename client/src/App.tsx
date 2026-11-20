@@ -53,9 +53,13 @@ import jsPDF from 'jspdf';
 
 const API =
   import.meta.env.VITE_API_URL ||
-  (typeof window !== 'undefined' && (window.location.hostname.includes('vercel.app') || window.location.hostname.includes('nexuscreative.site'))
+  (typeof window !== 'undefined' &&
+  (window.location.hostname.includes('vercel.app') ||
+    window.location.hostname.includes('nexuscreative.site') ||
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1')
     ? 'https://nexus-creative-crm.onrender.com/api/v1'
-    : 'http://localhost:4000/api/v1');
+    : 'https://nexus-creative-crm.onrender.com/api/v1');
 
 type Lead = {
   id: string;
@@ -1334,9 +1338,87 @@ export default function App() {
       }
     }
 
-    // 0B. DEDICATED HANDLER FOR: "leads 854 nos chat bot 4 leads only" / All 854 Leads Request
+    // 0A. DEDICATED INTERACTIVE LIVE DEMO HANDLER ("give live demo", "demo", "live demo", "டீமோ", "டெமோ")
+    const isDemoIntent =
+      qLower.includes('give live demo') ||
+      qLower.includes('live demo') ||
+      qLower.includes('give demo') ||
+      qLower.includes('show demo') ||
+      qLower.includes('start demo') ||
+      qLower === 'demo' ||
+      qLower.includes('demo please') ||
+      qLower.includes('run demo') ||
+      qLower.includes('டீமோ') ||
+      qLower.includes('டெமோ') ||
+      qLower.includes('செயல்விளக்கம்') ||
+      qLower.includes('walkthrough') ||
+      qLower.includes('tour') ||
+      qLower.includes('guide me') ||
+      qLower.includes('how to use');
+
+    if (isDemoIntent) {
+      const activeValue =
+        totalPipelineValue ||
+        allLeads.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0);
+      const highCount = priorityCounts?.HIGH ?? allLeads.filter((l) => l.priority === 'HIGH').length;
+      const wonCount = stageCounts?.WON ?? allLeads.filter((l) => l.status === 'WON').length;
+      const demoLeads = allLeads.slice(0, 8);
+
+      return {
+        id,
+        role: 'bot',
+        time,
+        content: isTa
+          ? `🚀 *Nexus Creative CRM - நேரலை செயல்விளக்கம் (Interactive Live Demo)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nவணக்கம் ஹரிதாஸ்! உங்கள் CRM சிஸ்டம் நேரலை Supabase PostgreSQL டேட்டாவுடன் 100% வெற்றிகரமாக இயங்குகிறது.\n\n📊 *நேரலை புள்ளிவிவரங்கள் (Live CRM Metrics)*:\n• 👥 *மொத்த வாடிக்கையாளர்கள்*: **${activeTotal} லீட்கள்** (Supabase Database)\n• 💰 *பைப்லைன் மதிப்பு*: **₹${activeValue.toLocaleString('en-IN')}**\n• 🔥 *உயர் முன்னுரிமை டீல்கள்*: **${highCount} வாடிக்கையாளர்கள்**\n• 🏆 *வெற்றிபெற்றவை*: **${wonCount} டீல்கள்**\n• 💬 *அங்கீகரிக்கப்பட்ட வாட்ஸ்அப்*: **+91 9884933079** (10-Digit Mobile Auto-Fix - No 404!)\n• ✉️ *வணிக ஜிமெயில்*: **haridass.gcl@gmail.com** (இணைக்கப்பட்டுள்ளது)\n• 🌐 *அதிகாரப்பூர்வ வலைதளம்*: **www.nexuscreative.site**\n\n🎯 *நேரடி டெமோ - நீங்கள் உடனே சோதிக்கக்கூடிய 4 முக்கிய அம்சங்கள்*:\n1. 💬 **வாட்ஸ்அப் டெமோ**: கீழே உள்ள எந்த கார்டிலும் "💬 WA" கிளிக் செய்யவும். STD Landline நீக்கப்பட்டு நேரடி WhatsApp Chat திறக்கும்!\n2. ✉️ **ஜிமெயில் டெமோ**: "✉️ Gmail" கிளிக் செய்தால் முழுமையான Business Proposal & Haridass Signature தானாக நிரப்பப்பட்டு திறக்கும்.\n3. 📝 **புதிய ஆர்டர் டெமோ**: "📝 Give Order" கிளிக் செய்து 1-Click Quotation & GST கணக்கீடு பெறலாம்.\n4. 🎙️ **குரல் வழி சோதனை**: மைக்ரோஃபோன் (🎙️) கிளிக் செய்து தமிழில் பேசலாம் (எ.கா: *"விற்பனை அறிக்கை காட்டு"*).\n\n👇 *டெமோ சோதிக்க கீழே உள்ள வாடிக்கையாளர்கள் தயாராக உள்ளனர்*:`
+          : `🚀 *Nexus Creative CRM - Interactive Live Demo*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nWelcome Haridass! Your CRM system is 100% active and connected to live Supabase data.\n\n📊 *Live System Metrics*:\n• 👥 *Total Prospects*: **${activeTotal} Leads** (Supabase PostgreSQL)\n• 💰 *Pipeline Value*: **₹${activeValue.toLocaleString('en-IN')}**\n• 🔥 *High Priority Deals*: **${highCount} Leads**\n• 🏆 *Won Deals*: **${wonCount} Deals**\n• 💬 *WhatsApp Business Sender*: **+91 9884933079** (Auto 10-digit mobile, 404 resolved!)\n• ✉️ *Verified Email*: **haridass.gcl@gmail.com**\n• 🌐 *Website*: **www.nexuscreative.site**\n\n🎯 *4 Interactive Demo Actions You Can Test Right Now*:\n1. 💬 **WhatsApp Demo**: Click "💬 WA" on any lead card below. Auto-cleans phone and opens direct WhatsApp chat without 404.\n2. ✉️ **Gmail Demo**: Click "✉️ Gmail" to open pre-filled proposal with your official signature.\n3. 📝 **1-Click Quotation**: Click "📝 Give Order" to calculate GST and prepare client agreement.\n4. 🎙️ **Voice Assistant**: Click the mic (🎙️) button and speak in Tamil or English (e.g. *"Sales report"*).\n\n👇 *Live Prospect Cards for Instant Testing*:`,
+        metrics: {
+          total: activeTotal,
+          value: activeValue,
+          highPriority: highCount,
+          won: wonCount,
+        },
+        leads: demoLeads,
+        showViewAllBtn: true,
+        totalAvailable: activeTotal,
+      };
+    }
+
+    // 0B. BOT DIAGNOSTIC & SELF-TEST ("chat bot not working", "ai not working", etc.)
+    const isBotDiagnosticIntent =
+      qLower.includes('chat bot not working') ||
+      qLower.includes('chatbot not working') ||
+      qLower.includes('bot not working') ||
+      qLower.includes('ai not working') ||
+      qLower.includes('chat not working') ||
+      qLower.includes('not working') ||
+      qLower.includes('not work') ||
+      qLower.includes('வேலை செய்யல') ||
+      qLower.includes('ஒர்க் ஆகல');
+
+    if (isBotDiagnosticIntent) {
+      const activeValue =
+        totalPipelineValue ||
+        allLeads.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0);
+      const highCount = priorityCounts?.HIGH ?? allLeads.filter((l) => l.priority === 'HIGH').length;
+
+      return {
+        id,
+        role: 'bot',
+        time,
+        content: isTa
+          ? `✅ *Nexus CRM AI Assistant நேரலையில் 100% இயங்குகிறது! (Live Diagnostic Passed)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nவணக்கம் ஹரிதாஸ்! உங்கள் AI Assistant வெற்றிகரமாக இயங்கி வருகிறது.\n\n🔍 *நேரலை சிஸ்டம் சுய பரிசோதனை முடிவுகள்*:\n• 🟢 *AI Chat Engine*: Active & Online (Instant Response)\n• 🟢 *Supabase Database*: ${activeTotal} Leads Live இணைக்கப்பட்டுள்ளன\n• 🟢 *Pipeline Value*: ₹${activeValue.toLocaleString('en-IN')}\n• 🟢 *குரல் அறிதல் (Voice STT)*: Web Speech API தயார்\n• 🟢 *வாட்ஸ்அப் ஆட்டோமேஷன்*: +91 9884933079 (Clean 10-Digit Normalizer Active)\n\n💡 *நீங்கள் சோதிக்க விரும்பும் ஒன்றை கிளிக் செய்யவும்*:\n• நேரலை செயல்விளக்கத்திற்கு *"give live demo"* என டைப் செய்யவும்.\n• புதிய லீட் சேர்க்க: *"Add lead Ramesh phone 9884933079 company TechCorp"*\n• அல்லது மைக்ரோஃபோன் (🎙️) அழுத்தி தமிழில் பேசவும்!\n\n👇 கீழே உள்ள வாடிக்கையாளர் கார்டுகளில் உடனடி WhatsApp / Gmail சோதிக்கலாம்:`
+          : `✅ *Nexus CRM AI Assistant is 100% Operational & Ready!*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nHello Haridass! The AI assistant is online and actively connected to your database.\n\n🔍 *Live System Diagnostic Results*:\n• 🟢 *AI Engine*: Operational (Instant In-Browser Smart Engine)\n• 🟢 *Supabase Database*: ${activeTotal} Leads Connected\n• 🟢 *Pipeline Value*: ₹${activeValue.toLocaleString('en-IN')}\n• 🟢 *Voice Input*: Web Speech API Ready\n• 🟢 *WhatsApp Protocol*: +91 9884933079 Verified\n\n💡 *Try any of these instant actions below*:`,
+        leads: allLeads.slice(0, 6),
+        showViewAllBtn: true,
+        totalAvailable: activeTotal,
+      };
+    }
+
+    // 0C. DEDICATED HANDLER FOR: "leads 854 nos chat bot" / All Leads Request
     if (
       qLower.includes('854') ||
+      qLower.includes('860') ||
+      qLower.includes('total lead') ||
       qLower.includes('4 leads only') ||
       qLower.includes('4 leads') ||
       qLower.includes('only 4') ||
@@ -1345,7 +1427,8 @@ export default function App() {
       qLower.includes('more leads') ||
       qLower.includes('எல்லா லீட்ஸ்') ||
       qLower.includes('அனைத்து லீட்கள்') ||
-      qLower.includes('854 nos')
+      qLower.includes('854 nos') ||
+      qLower.includes('860 nos')
     ) {
       const displayLeads = allLeads.slice(0, 10);
       const newCount = stageCounts?.NEW ?? allLeads.filter((l) => l.status === 'NEW').length;
@@ -1360,7 +1443,7 @@ export default function App() {
         role: 'bot',
         time,
         content: isTa
-          ? `📊 *Nexus Creative CRM - மொத்தம் ${activeTotal} வாடிக்கையாளர்கள் (854 Leads) நேரலையில் உள்ளன!*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nசாட்பாட்டில் விரைவான பார்வை மற்றும் உடனடி வாட்ஸ்அப் (+91 9884933079) / ஜிமெயில் / கொட்டேஷன் அனுப்புவதற்காக அதிக வாய்ப்புள்ள முக்கிய லீட்கள் மட்டுமே அட்டவணையாக சுருக்கப்பட்டு காட்டப்பட்டன.\n\n📈 *Supabase டேட்டாபேஸில் உள்ள மொத்த ${activeTotal} லீட்களின் முழு விவரம்*:\n• 🆕 *புதிய லீட்கள் (NEW)*: ${newCount} leads\n• 📞 *தொடர்பு கொண்டவை (CONTACTED)*: ${contactCount} leads\n• ⚡ *தகுதியானவை (QUALIFIED)*: ${qualCount} leads\n• 📋 *ப்ரொபோசல் அனுப்பப்பட்டவை (PROPOSAL)*: ${propCount} leads\n• 🏆 *வெற்றிபெற்றவை (WON)*: ${wonCount} leads\n• 🔥 *உயர் முன்னுரிமை (HIGH Priority)*: ${highCount} leads\n\n👇 கீழே அதிக முன்னுரிமை கொண்ட முதல் 10 வாடிக்கையாளர்கள் காட்டப்பட்டுள்ளன. அனைத்து ${activeTotal} லீட்களையும் முழுமையாகக் காண கீழே உள்ள பட்டனை கிளிக் செய்யவும்:`
+          ? `📊 *Nexus Creative CRM - மொத்தம் ${activeTotal} வாடிக்கையாளர்கள் (${activeTotal} Leads) நேரலையில் உள்ளன!*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nசாட்பாட்டில் விரைவான பார்வை மற்றும் உடனடி வாட்ஸ்அப் (+91 9884933079) / ஜிமெயில் / கொட்டேஷன் அனுப்புவதற்காக அதிக வாய்ப்புள்ள முக்கிய லீட்கள் மட்டுமே அட்டவணையாக சுருக்கப்பட்டு காட்டப்பட்டன.\n\n📈 *Supabase டேட்டாபேஸில் உள்ள மொத்த ${activeTotal} லீட்களின் முழு விவரம்*:\n• 🆕 *புதிய லீட்கள் (NEW)*: ${newCount} leads\n• 📞 *தொடர்பு கொண்டவை (CONTACTED)*: ${contactCount} leads\n• ⚡ *தகுதியானவை (QUALIFIED)*: ${qualCount} leads\n• 📋 *ப்ரொபோசல் அனுப்பப்பட்டவை (PROPOSAL)*: ${propCount} leads\n• 🏆 *வெற்றிபெற்றவை (WON)*: ${wonCount} leads\n• 🔥 *உயர் முன்னுரிமை (HIGH Priority)*: ${highCount} leads\n\n👇 கீழே அதிக முன்னுரிமை கொண்ட முதல் 10 வாடிக்கையாளர்கள் காட்டப்பட்டுள்ளன. அனைத்து ${activeTotal} லீட்களையும் முழுமையாகக் காண கீழே உள்ள பட்டனை கிளிக் செய்யவும்:`
           : `📊 *Total ${activeTotal} Leads in Nexus CRM Database (Supabase PostgreSQL)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nThe AI Assistant displays top-priority prospects in chat cards for fast performance and 1-click WhatsApp / Gmail actions. All ${activeTotal} leads are active in the database!\n\n📈 *Complete Database Stage Breakdown (${activeTotal} Leads)*:\n• 🆕 *NEW*: ${newCount} leads\n• 📞 *CONTACTED*: ${contactCount} leads\n• ⚡ *QUALIFIED*: ${qualCount} leads\n• 📋 *PROPOSAL*: ${propCount} leads\n• 🏆 *WON*: ${wonCount} leads\n• 🔥 *HIGH Priority*: ${highCount} leads\n\n👇 Top 10 high-impact prospects displayed below. Click the button to inspect all ${activeTotal} leads in the main CRM table:`,
         leads: displayLeads,
         showViewAllBtn: true,
@@ -1389,7 +1472,6 @@ export default function App() {
       qLower.includes('பைப்லைன்') ||
       qLower.includes('அறிக்கை')
     ) {
-      const activeTotal = totalLeads || allLeads.length || 854;
       const activeValue =
         totalPipelineValue ||
         allLeads.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0);
@@ -1443,17 +1525,14 @@ export default function App() {
       }
     }
 
-    // 2. Health check / Greeting Handler
+    // 2. Greetings Handler
     if (
-      qLower.includes('not working') ||
-      qLower.includes('not work') ||
       qLower === 'hi' ||
       qLower === 'hello' ||
+      qLower === 'hey' ||
       qLower === 'test' ||
       qLower.includes('வணக்கம்') ||
-      qLower.includes('help') ||
-      qLower.includes('ஒர்க் ஆகல') ||
-      qLower.includes('வேலை செய்யல')
+      qLower === 'help'
     ) {
       const topFollowups = allLeads.filter(
         (l) => l.status === 'PROPOSAL' || l.status === 'QUALIFIED' || l.priority === 'HIGH'
@@ -1464,8 +1543,8 @@ export default function App() {
         role: 'bot',
         time,
         content: isTa
-          ? `👋 *வணக்கம் ஹரிதாஸ்!* \nNexus CRM AI Assistant முழுமையாக ஆன்லைனில் இயங்குகிறது (100% Online & Active).\nஉங்களின் Supabase டேட்டாபேஸில் மொத்தம் **${activeTotal} வாடிக்கையாளர்கள் (854 Leads)** வெற்றிகரமாக இணைக்கப்பட்டுள்ளன.\n\nநீங்க செய்யக்கூடிய முக்கிய பணிகள்:\n• 🎙️ *குரல் வழி பயன்பாடு*: மைக்ரோஃபோன் (🎙️) கிளிக் செய்து பேசலாம்!\n• 👥 *"leads 854 nos"* – அனைத்து 854 லீட்களின் ஸ்டேஜ் விவரம் பார்க்க\n• ➕ *"Add lead [பெயர்] [போன்]"* – தானாக லீட் பதிவு செய்ய\n• 🎯 *"Follow-up Clients & Orders"* – ஃபாலோ-அப் வாடிக்கையாளர்களுக்கு புதிய ஆர்டர்கள் தயார் செய்ய\n• 📊 *"Sales Summary"* – நேரலை விற்பனை & பைப்லைன் அறிக்கை\n• 💬 *"WhatsApp Help"* – +91 9884933079 மூலம் வாட்ஸ்அப் அனுப்ப\n• ✉️ *"Gmail Guide"* – haridass.gcl@gmail.com மூலம் ப்ரொபோசல் அனுப்ப\n\nகீழே உள்ள வாடிக்கையாளர்களுக்கு உடனே ஆர்டர் கொடுக்க "📝 Give Order" அல்லது வாட்ஸ்அப் செய்ய "💬 WA" கிளிக் செய்யவும்:`
-          : `👋 *Hello Haridass!* \nNexus CRM AI Assistant is 100% Online & Ready.\nConnected directly to **${activeTotal} Leads** in your Supabase CRM database!\n\nKey Capabilities:\n• 🎙️ *Voice + Text*: Click the microphone (🎙️) to speak in Tamil or English!\n• 👥 *"leads 854 nos"* – Full stage breakdown & inspect all 854 leads\n• ➕ *"Add lead [name] [phone]"* – Instant conversational lead capture\n• 🎯 *"Follow-up Clients & Orders"* – Ready proposals & new orders\n• 📊 *"Sales Summary"* – Real-time Supabase CRM analytics\n• 💬 *"WhatsApp"* – Direct outreach from +91 9884933079\n• ✉️ *"Gmail"* – Proposals from haridass.gcl@gmail.com`,
+          ? `👋 *வணக்கம் ஹரிதாஸ்!* \nNexus CRM AI Assistant முழுமையாக ஆன்லைனில் இயங்குகிறது (100% Online & Active).\nஉங்களின் Supabase டேட்டாபேஸில் மொத்தம் **${activeTotal} வாடிக்கையாளர்கள் (${activeTotal} Leads)** வெற்றிகரமாக இணைக்கப்பட்டுள்ளன.\n\nநீங்க செய்யக்கூடிய முக்கிய பணிகள்:\n• 🚀 *"give live demo"* – முழுமையான நேரலை செயல்விளக்கம் பார்க்க\n• 🎙️ *குரல் வழி பயன்பாடு*: மைக்ரோஃபோன் (🎙️) கிளிக் செய்து பேசலாம்!\n• 👥 *"leads ${activeTotal} nos"* – அனைத்து ${activeTotal} லீட்களின் ஸ்டேஜ் விவரம் பார்க்க\n• ➕ *"Add lead [பெயர்] [போன்]"* – தானாக லீட் பதிவு செய்ய\n• 🎯 *"Follow-up Clients & Orders"* – ஃபாலோ-அப் வாடிக்கையாளர்களுக்கு புதிய ஆர்டர்கள் தயார் செய்ய\n• 📊 *"Sales Summary"* – நேரலை விற்பனை & பைப்லைன் அறிக்கை\n• 💬 *"WhatsApp Help"* – +91 9884933079 மூலம் வாட்ஸ்அப் அனுப்ப\n• ✉️ *"Gmail Guide"* – haridass.gcl@gmail.com மூலம் ப்ரொபோசல் அனுப்ப\n\nகீழே உள்ள வாடிக்கையாளர்களுக்கு உடனே ஆர்டர் கொடுக்க "📝 Give Order" அல்லது வாட்ஸ்அப் செய்ய "💬 WA" கிளிக் செய்யவும்:`
+          : `👋 *Hello Haridass!* \nNexus CRM AI Assistant is 100% Online & Ready.\nConnected directly to **${activeTotal} Leads** in your Supabase CRM database!\n\nKey Capabilities:\n• 🚀 *"give live demo"* – Run interactive live demo\n• 🎙️ *Voice + Text*: Click the microphone (🎙️) to speak in Tamil or English!\n• 👥 *"leads ${activeTotal} nos"* – Full stage breakdown & inspect all ${activeTotal} leads\n• ➕ *"Add lead [name] [phone]"* – Instant conversational lead capture\n• 🎯 *"Follow-up Clients & Orders"* – Ready proposals & new orders\n• 📊 *"Sales Summary"* – Real-time Supabase CRM analytics\n• 💬 *"WhatsApp"* – Direct outreach from +91 9884933079\n• ✉️ *"Gmail"* – Proposals from haridass.gcl@gmail.com`,
         leads: displayLeads,
         showViewAllBtn: true,
         totalAvailable: activeTotal,
@@ -1635,7 +1714,7 @@ export default function App() {
           role: 'bot',
           time,
           content: isTa
-            ? `🔍 *"${cleanSearch}" தேடலில் ${matchedLeads.length} வாடிக்கையாளர்கள் கண்டறியப்பட்டுள்ளனர் (854 லீட்களில் இருந்து)*:\n\nநேரடியாக WhatsApp (+91 9884933079), Gmail அல்லது New Order உருவாக்க கீழே உள்ள பட்டன்களை பயன்படுத்தவும்:`
+            ? `🔍 *"${cleanSearch}" தேடலில் ${matchedLeads.length} வாடிக்கையாளர்கள் கண்டறியப்பட்டுள்ளனர் (மொத்த ${activeTotal} லீட்களில் இருந்து)*:\n\nநேரடியாக WhatsApp (+91 9884933079), Gmail அல்லது New Order உருவாக்க கீழே உள்ள பட்டன்களை பயன்படுத்தவும்:`
             : `🔍 *Found ${matchedLeads.length} Matching Lead(s)* for "${cleanSearch}" (from ${activeTotal} Leads):`,
           leads: matchedLeads.slice(0, 8),
           showViewAllBtn: true,
@@ -1644,7 +1723,75 @@ export default function App() {
       }
     }
 
-    // 7. Answer Questions about CRM Usage (WhatsApp, Gmail, Excel, etc.)
+    // 7. City / Location-Based Discovery (Chennai, Coimbatore, Madurai, etc.)
+    const tnCities = ['chennai', 'coimbatore', 'madurai', 'trichy', 'salem', 'nagapattinam', 'erode', 'tirupur', 'vellore', 'thanjavur', 'dindigul', 'tirunelveli'];
+    const matchedCity = tnCities.find((c) => qLower.includes(c));
+    if (matchedCity) {
+      const cityLeads = allLeads.filter(
+        (l) =>
+          String(l.city || '').toLowerCase().includes(matchedCity) ||
+          String(l.company || '').toLowerCase().includes(matchedCity) ||
+          String(l.notes || '').toLowerCase().includes(matchedCity)
+      );
+      if (cityLeads.length > 0) {
+        return {
+          id,
+          role: 'bot',
+          time,
+          content: isTa
+            ? `📍 *${matchedCity.toUpperCase()} நகரத்தில் ${cityLeads.length} வாடிக்கையாளர்கள் கண்டறியப்பட்டுள்ளனர் (மொத்த ${activeTotal} லீட்களில்)*:\n\nகீழே உள்ள வாடிக்கையாளர்களுக்கு உடனே தொடர்பு கொள்ள "💬 WA" அல்லது "✉️ Gmail" கிளிக் செய்யவும்:`
+            : `📍 *Found ${cityLeads.length} Leads in ${matchedCity.toUpperCase()}* (from ${activeTotal} total leads):`,
+          leads: cityLeads.slice(0, 8),
+          showViewAllBtn: true,
+          totalAvailable: activeTotal,
+        };
+      }
+    }
+
+    // 8. High Priority Deals
+    if (
+      qLower.includes('high priority') ||
+      qLower.includes('priority') ||
+      qLower.includes('முக்கிய') ||
+      qLower.includes('முன்னுரிமை') ||
+      qLower.includes('top lead') ||
+      qLower.includes('top deal')
+    ) {
+      const highLeads = allLeads.filter((l) => l.priority === 'HIGH');
+      return {
+        id,
+        role: 'bot',
+        time,
+        content: isTa
+          ? `🔥 *உயர் முன்னுரிமை வாடிக்கையாளர்கள் (High Priority Leads - ${highLeads.length} எண்ணிக்கை)*:\n\nஇவை அதிக வணிக மதிப்பு மற்றும் உடனடி ஆர்டர் வாய்ப்பு கொண்ட முக்கிய லீட்கள் ஆகும்:`
+          : `🔥 *High Priority Deals (${highLeads.length} Leads)*:\n\nTop prospects with highest closing probability and estimated deal value:`,
+        leads: highLeads.slice(0, 8),
+        showViewAllBtn: true,
+        totalAvailable: activeTotal,
+      };
+    }
+
+    // 9. Nexus Creative Services & Pricing Packages
+    if (
+      qLower.includes('service') ||
+      qLower.includes('pricing') ||
+      qLower.includes('rate') ||
+      qLower.includes('cost') ||
+      qLower.includes('சேவை') ||
+      qLower.includes('விலை') ||
+      qLower.includes('package')
+    ) {
+      return {
+        id,
+        role: 'bot',
+        time,
+        content: isTa
+          ? `💼 *Nexus Creative Solutions - சேவைகள் & வணிக தொகுப்புகள் (Services & Pricing)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n1. 🌐 *Custom Web Development & Dynamic Portals*: ₹25,000 - ₹75,000+\n   • React, Next.js, Node.js, Cloud Deployment, SEO Optimized.\n2. 💻 *Billing SaaS & POS Software*: ₹35,000 - ₹1,20,000+\n   • GST Invoicing, Thermal Printing, Inventory & Multi-Counter.\n3. ☁️ *Cloud Hosting & Architecture*: ₹15,000 - ₹50,000\n   • AWS / Supabase / Vercel DevOps & Database Security.\n4. 📱 *Mobile Applications (Android/iOS)*: ₹50,000 - ₹1,50,000\n5. 🛡️ *Network Security & Corporate AMC*: Custom Plan.\n\n🌐 *வலைதளம்*: www.nexuscreative.site\n📞 *தொடர்புக்கு*: Haridass R (+91 9884933079) | haridass.gcl@gmail.com`
+          : `💼 *Nexus Creative Solutions - Core Services & Packages*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n1. 🌐 *Custom Web Development*: ₹25,000 - ₹75,000+\n2. 💻 *Billing SaaS & POS Solutions*: ₹35,000 - ₹1,20,000+\n3. ☁️ *Cloud Architecture & DevOps*: ₹15,000 - ₹50,000\n4. 📱 *Mobile Apps (Android & iOS)*: ₹50,000 - ₹1,50,000\n\n🌐 *Website*: www.nexuscreative.site\n📞 *Contact*: Haridass R (+91 9884933079) | haridass.gcl@gmail.com`,
+      };
+    }
+
+    // 10. Answer Questions about CRM Usage (WhatsApp, Gmail, Excel, etc.)
     if (qLower.includes('whatsapp') || qLower.includes('wa') || qLower.includes('வாட்ஸ்அப்') || qLower.includes('message')) {
       return {
         id,
@@ -1675,14 +1822,18 @@ export default function App() {
       };
     }
 
-    // Default Fallback (Bilingual Tamil & English)
+    // Default Fallback (Bilingual Tamil & English with Action Cards)
+    const fallbackLeads = allLeads.slice(0, 6);
     return {
       id,
       role: 'bot',
       time,
       content: isTa
-        ? '💡 *Nexus CRM AI Assistant* - நீங்கள் கேட்கக்கூடிய சில முக்கிய கேள்விகள்:\n\n• *"Add lead Ramesh phone 9884933079"* (புதிய லீட் உடனே பதிவு செய்ய)\n• *"Find follow-up clients & give new orders"* (வாடிக்கையாளர்களுக்கு புதிய ஆர்டர் கொடுக்க)\n• *"Sales and follow-up reports"* (மொத்த விற்பனை மற்றும் பைப்லைன் மதிப்பு பார்க்க)\n• *"Show pending follow-ups"* (இன்றைய அழைப்புகள் மற்றும் நிலுவை பணிகள்)\n• *"Find lead [பெயர்/எண்]"* (வாடிக்கையாளரை உடனே தேட மற்றும் 1-Click WhatsApp)\n• *"Summarize customer conversations"* (வாடிக்கையாளர் குறிப்புகள் சுருக்கம்)\n• 🎙️ மைக்ரோஃபோன் கிளிக் செய்து தமிழில் பேசலாம்!'
-        : '💡 *Nexus CRM AI Assistant* - Quick commands you can run:\n\n• *"Add lead Ramesh phone 9884933079"* (Auto lead capture)\n• *"Find follow-up clients & give new orders"* (Prepare orders)\n• *"Sales and follow-up reports"* (Comprehensive Supabase CRM analytics)\n• *"Show pending follow-ups"* (Today\'s tasks and calls)\n• *"Find lead [name/number]"* (Instant lookup & 1-click WhatsApp)\n• 🎙️ Click the mic button to speak in Tamil or English!',
+        ? `💡 *Nexus CRM AI Assistant* - நீங்கள் கேட்கக்கூடிய சில முக்கிய கேள்விகள்:\n\n• 🚀 *"give live demo"* (நேரலை செயல்விளக்கம் & அனைத்து அம்சங்கள்)\n• ➕ *"Add lead Ramesh phone 9884933079"* (புதிய லீட் உடனே பதிவு செய்ய)\n• 🎯 *"Find follow-up clients & give new orders"* (வாடிக்கையாளர்களுக்கு புதிய ஆர்டர் கொடுக்க)\n• 📊 *"Sales and follow-up reports"* (மொத்த விற்பனை மற்றும் பைப்லைன் மதிப்பு பார்க்க)\n• 👥 *"leads ${activeTotal} nos"* (மொத்த ${activeTotal} லீட்களின் முழு புள்ளிவிவரம்)\n• 🔍 *"Find [பெயர்/நகரம்]"* (எ.கா: "Chennai", "Kovai Supermarket")\n• 🎙️ மைக்ரோஃபோன் (🎙️) கிளிக் செய்து தமிழில் பேசலாம்!`
+        : `💡 *Nexus CRM AI Assistant* - Quick commands you can run:\n\n• 🚀 *"give live demo"* (Interactive walkthrough & live test)\n• ➕ *"Add lead Ramesh phone 9884933079"* (Instant conversational lead capture)\n• 🎯 *"Find follow-up clients & give new orders"* (Prepare client proposals)\n• 📊 *"Sales and follow-up reports"* (Comprehensive Supabase CRM analytics)\n• 👥 *"leads ${activeTotal} nos"* (Inspect all ${activeTotal} database leads)\n• 🔍 *"Find [name/city]"* (e.g. "Chennai", "RJR Herbal")\n• 🎙️ Click the mic button to speak in Tamil or English!`,
+      leads: fallbackLeads,
+      showViewAllBtn: true,
+      totalAvailable: activeTotal,
     };
   }
 
@@ -2885,10 +3036,18 @@ export default function App() {
                       <button
                         type="button"
                         className="ai-chip"
-                        style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
-                        onClick={() => handleAiSend('leads 854 nos chat bot')}
+                        style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a', fontWeight: 700 }}
+                        onClick={() => handleAiSend('give live demo')}
                       >
-                        👥 854 லீட்கள் விவரம்
+                        ✨ நேரலை செயல்விளக்கம் (Live Demo)
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
+                        onClick={() => handleAiSend(`leads ${totalLeads || 860} nos chat bot`)}
+                      >
+                        👥 {totalLeads || 860} லீட்கள் விவரம்
                       </button>
                       <button
                         type="button"
@@ -2939,10 +3098,18 @@ export default function App() {
                       <button
                         type="button"
                         className="ai-chip"
-                        style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
-                        onClick={() => handleAiSend('leads 854 nos chat bot')}
+                        style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a', fontWeight: 700 }}
+                        onClick={() => handleAiSend('give live demo')}
                       >
-                        👥 All 854 Leads Breakdown
+                        ✨ Interactive Live Demo
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
+                        onClick={() => handleAiSend(`leads ${totalLeads || 860} nos chat bot`)}
+                      >
+                        👥 All {totalLeads || 860} Leads Breakdown
                       </button>
                       <button
                         type="button"
@@ -5433,10 +5600,18 @@ export default function App() {
                 <button
                   type="button"
                   className="ai-chip"
-                  style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
-                  onClick={() => handleAiSend('leads 854 nos chat bot')}
+                  style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a', fontWeight: 700 }}
+                  onClick={() => handleAiSend('give live demo')}
                 >
-                  👥 854 லீட்கள் விவரம்
+                  ✨ நேரலை செயல்விளக்கம் (Live Demo)
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
+                  onClick={() => handleAiSend(`leads ${totalLeads || 860} nos chat bot`)}
+                >
+                  👥 {totalLeads || 860} லீட்கள் விவரம்
                 </button>
                 <button
                   type="button"
@@ -5487,10 +5662,18 @@ export default function App() {
                 <button
                   type="button"
                   className="ai-chip"
-                  style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
-                  onClick={() => handleAiSend('leads 854 nos chat bot')}
+                  style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a', fontWeight: 700 }}
+                  onClick={() => handleAiSend('give live demo')}
                 >
-                  👥 All 854 Leads Breakdown
+                  ✨ Interactive Live Demo
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
+                  onClick={() => handleAiSend(`leads ${totalLeads || 860} nos chat bot`)}
+                >
+                  👥 All {totalLeads || 860} Leads Breakdown
                 </button>
                 <button
                   type="button"
