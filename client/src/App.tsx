@@ -226,6 +226,7 @@ export default function App() {
 
   // AI Voice Auto-Caller Agent State (Call Customer -> Discover -> Convert as Lead)
   const [showAutoCallModal, setShowAutoCallModal] = useState(false);
+  const [autoCallMode, setAutoCallMode] = useState<'ORIGINAL' | 'SIMULATOR'>('ORIGINAL');
   const [autoCallStep, setAutoCallStep] = useState<'IDLE' | 'DIALING' | 'CONNECTED' | 'CONVERTED'>('IDLE');
   const [autoCallCustomer, setAutoCallCustomer] = useState<{
     name: string;
@@ -1228,7 +1229,7 @@ export default function App() {
     }
   }
 
-  function startAutoCall(target?: Partial<typeof autoCallCustomer>) {
+  function startAutoCall(target?: Partial<typeof autoCallCustomer>, mode: 'ORIGINAL' | 'SIMULATOR' = 'ORIGINAL') {
     let candidate = target;
     if (!candidate || !candidate.phone) {
       const activePool = pipelineLeads.length > 0 ? pipelineLeads : leads;
@@ -1262,9 +1263,32 @@ export default function App() {
     setAutoCallCreatedLead(null);
     setAutoCallDuration(0);
     setAutoCallStep('DIALING');
+    setAutoCallMode(mode);
     setShowAutoCallModal(true);
 
     if (autoCallTimerRef.current) clearInterval(autoCallTimerRef.current);
+
+    const cleanDigits = String(customerData.phone).replace(/[^0-9+]/g, '');
+
+    // If ORIGINAL Mode: launch device telephony dialer immediately!
+    if (mode === 'ORIGINAL' && cleanDigits) {
+      try {
+        window.location.href = `tel:${cleanDigits}`;
+      } catch (e) {
+        console.warn('Could not launch tel scheme:', e);
+      }
+      fetch(`${API}/telephony/outbound-call`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: cleanDigits,
+          name: customerData.name,
+          company: customerData.company,
+          serviceInterest: customerData.serviceInterest,
+          leadId: customerData.leadId,
+        }),
+      }).catch(() => {});
+    }
 
     setTimeout(() => {
       setAutoCallStep('CONNECTED');
@@ -1273,10 +1297,13 @@ export default function App() {
       }, 1000);
 
       const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-      const initialGreeting =
-        aiLang === 'ta'
+      const initialGreeting = mode === 'ORIGINAL'
+        ? (aiLang === 'ta'
+          ? `📞 *உண்மையான போன் அழைப்பு துவங்கப்பட்டது (${cleanDigits})!* உங்கள் சாதனத்தில் டயலர் திறந்துள்ளது. AI வாய்ஸ் லீட் ரெக்கார்டர் நேரலையாக கேட்டுக்கொண்டுள்ளது. வாடிக்கையாளருடன் பேசி முடித்ததும் உடனடியாக "Save & Convert as Lead in Supabase" கிளிக் செய்யவும்.`
+          : `📞 *Original Outbound Phone Call Launched to ${cleanDigits}!* Device dialer opened. Real-time AI Lead Transcriber is listening. Complete the call and click "Save & Convert as Lead in Supabase" to auto-capture into CRM.`)
+        : (aiLang === 'ta'
           ? `வணக்கம் ${customerData.name}! நான் Nexus Creative Solutions-லிருந்து AI வாய்ஸ் ஏஜென்ட் பேசுகிறேன் (+91 9884933079). நீங்கள் கேட்டிருந்த புதிய வெப்சைட், ரீடெய்ல் பில்லிங் POS அல்லது கிளவுட் சேவைகள் பற்றி பேச அழைக்கிறேன். உங்களுக்கு என்ன சேவை தேவைப்படுகிறது?`
-          : `Hello ${customerData.name}! I am the AI Voice Calling Agent from Nexus Creative Solutions (+91 9884933079). I am calling regarding your inquiry for Website, Retail Billing POS or Cloud software services. How can we help your business today?`;
+          : `Hello ${customerData.name}! I am the AI Voice Calling Agent from Nexus Creative Solutions (+91 9884933079). I am calling regarding your inquiry for Website, Retail Billing POS or Cloud software services. How can we help your business today?`);
 
       setAutoCallTranscript([
         {
@@ -1286,8 +1313,14 @@ export default function App() {
         },
       ]);
 
-      speakVoice(initialGreeting);
-    }, 1400);
+      if (mode === 'SIMULATOR') {
+        speakVoice(initialGreeting);
+      } else {
+        setTimeout(() => {
+          toggleAutoCallMic();
+        }, 600);
+      }
+    }, 1200);
   }
 
   function handleAutoCallCustomerReply(replyText: string) {
@@ -1790,7 +1823,7 @@ export default function App() {
     }
 
     // 0F. DEDICATED AUTO-CALL & TALK CUSTOMER TO CONVERT AS LEAD
-    // ("auto call talk customer convert as lead", "auto call customer", "talk customer", "ஆட்டோ கால்")
+    // ("voice agent call to orginal take lead automate", "call to orginal", "auto call customer", "talk customer", "ஆட்டோ கால்")
     const isAutoCallIntent =
       qLower.includes('auto call') ||
       qLower.includes('autocall') ||
@@ -1799,19 +1832,30 @@ export default function App() {
       qLower.includes('convert as lead') ||
       qLower.includes('convert to lead') ||
       qLower.includes('convert lead') ||
+      qLower.includes('take lead') ||
+      qLower.includes('take lead automate') ||
+      qLower.includes('orginal') ||
+      qLower.includes('original') ||
+      qLower.includes('call original') ||
+      qLower.includes('call to orginal') ||
       qLower.includes('call customer') ||
       qLower.includes('talk to customer') ||
       qLower.includes('voice call') ||
+      qLower.includes('voice agent') ||
       qLower.includes('auto-call') ||
       qLower.includes('ஆட்டோ கால்') ||
       qLower.includes('கஸ்டமர் கால்') ||
+      qLower.includes('உண்மையான கால்') ||
       qLower.includes('தானியங்கி அழைப்பு') ||
       qLower.includes('பேசி லீட்') ||
       qLower.includes('வாடிக்கையாளர் அழைப்பு');
 
     if (isAutoCallIntent) {
+      const isOriginalMode = qLower.includes('orginal') || qLower.includes('original') || qLower.includes('real') || qLower.includes('direct') || qLower.includes('உண்மை');
+      const targetMode: 'ORIGINAL' | 'SIMULATOR' = isOriginalMode ? 'ORIGINAL' : 'ORIGINAL';
+
       const cleanedTarget = qLower
-        .replace(/(chat|bot|will|auto|call|talk|customer|convert|as|to|lead|now|phone|ஆட்டோ|கால்|கஸ்டமர்|பேசி|லீட்)/gi, ' ')
+        .replace(/(chat|bot|will|voice|agent|auto|call|talk|customer|to|orginal|original|take|lead|automate|convert|as|now|phone|ஆட்டோ|கால்|கஸ்டமர்|பேசி|லீட்)/gi, ' ')
         .trim();
 
       let targetLead: Lead | undefined;
@@ -1827,7 +1871,7 @@ export default function App() {
         targetLead = allLeads.find((l) => Boolean(l.phone && (l.status === 'PROPOSAL' || l.status === 'QUALIFIED' || l.priority === 'HIGH'))) || allLeads[0];
       }
 
-      // Automatically launch the interactive Auto-Call Voice Agent!
+      // Automatically launch the interactive Auto-Call Voice Agent in ORIGINAL mode!
       setTimeout(() => {
         startAutoCall(targetLead ? {
           name: targetLead.name,
@@ -1838,8 +1882,8 @@ export default function App() {
           budget: Number(targetLead.estimatedValue) || 75000,
           priority: targetLead.priority || 'HIGH',
           leadId: targetLead.id,
-        } : undefined);
-      }, 400);
+        } : undefined, targetMode);
+      }, 300);
 
       const targetName = targetLead?.name || 'Karthik Swaminathan';
       const targetPhone = formatDisplayPhone(targetLead?.phone) || '9884933079';
@@ -1851,8 +1895,8 @@ export default function App() {
         role: 'bot',
         time,
         content: isTa
-          ? `🎙️ *Nexus AI வாய்ஸ் ஆட்டோ-கால் ஏஜென்ட் துவக்கப்பட்டது! (AI Voice Auto-Caller Launched)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n📞 *அழைக்கப்படும் வாடிக்கையாளர்*: **${targetName}** (${targetCompany})\n📱 *தொலைபேசி எண்*: **${targetPhone}**\n🌐 *குரல் எஞ்சின்*: **தமிழ் + ஆங்கிலம் (Web Speech API - 100% Free)**\n💰 *மதிப்பிடப்பட்ட பட்ஜெட்*: **₹${estBudget.toLocaleString('en-IN')}**\n\n⚡ *தானியங்கி அழைப்பு செயல்முறை (4-Step Workflow)*:\n1. 🔔 **Auto-Dialing**: வாடிக்கையாளருக்கு தானாக அழைப்பு விடுக்கப்பட்டு ரிங் ஆகிறது.\n2. 🗣️ **Live Voice Talk**: AI வாய்ஸ் ஏஜென்ட் தமிழில் வாடிக்கையாளருடன் பேசி தேவையான சாப்ட்வேர் / வெப்சைட் மற்றும் பட்ஜெட்டை அறிகிறது.\n3. 📝 **Transcript Capture**: வாடிக்கையாளர் தரும் பதில்கள் நேரடியாக உரைவடிவில் பதியப்பட்டு (Transcript) கணக்கிடப்படுகிறது.\n4. 🚀 **Auto-Convert to Lead**: முழு உரையாடல் மற்றும் விபரங்களுடன் Supabase PostgreSQL CRM-ல் **Qualified Lead**-ஆக உடனே மாற்றப்படுகிறது!\n\n👇 *நேரடி அழைப்பு சாளரம் திரையில் திறந்துவிட்டது! கீழே உள்ள கார்டிலும் நீங்கள் நேரடியாக இயக்கலாம்:*`
-          : `🎙️ *Nexus AI Voice Auto-Call Agent Launched! (Call & Talk Customer)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n📞 *Target Customer*: **${targetName}** (${targetCompany})\n📱 *Phone Number*: **${targetPhone}**\n🌐 *Voice Engine*: **Tamil + English Bilingual (Web Speech API)**\n💰 *Target Budget*: **₹${estBudget.toLocaleString('en-IN')}**\n\n⚡ *Automated Workflow*:\n1. 🔔 **Auto-Dial**: Dials customer with animated telephony ringing wave.\n2. 🗣️ **Live Voice Talk**: AI Agent speaks bilingual Tamil/English to discover project scope & budget.\n3. 👂 **STT Voice Capture**: Customer replies via mic or 1-touch simulated speech chips.\n4. 🚀 **Auto-Convert to Supabase Lead**: Automatically saves as a Qualified Lead in Supabase with complete call transcript!\n\n👇 *Interactive Voice Call dialog is active on your screen:*`,
+          ? `📞 *உண்மையான வாடிக்கையாளர் அழைப்பு துவங்கப்பட்டது! (Original Voice Agent Call & Auto-Lead Active)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n👤 *வாடிக்கையாளர்*: **${targetName}** (${targetCompany})\n📱 *அழைக்கப்படும் எண்*: **${targetPhone}**\n⚡ *அழைப்பு முறை*: **Original Phone Call (Real Device Dialer + AI Lead Transcriber)**\n💰 *மதிப்பிடப்பட்ட பட்ஜெட்*: **₹${estBudget.toLocaleString('en-IN')}**\n\n🎯 *தானியங்கி செயல்முறை (Automated Workflow)*:\n1. 📱 **Original Call Launched**: உங்கள் கணினி / மொபைலில் உள்ள டயலர் (Phone Link / Cellular) மூலம் வாடிக்கையாளரின் நேரடி எண்ணுக்கு அழைப்பு செல்கிறது.\n2. 🎙️ **Live AI Transcriber**: நீங்கள் பேசும்போது வாடிக்கையாளர் கூறும் தேவைகள் (Billing POS, Web, App, Budget) தானாக கேட்கப்பட்டு பதியப்படும்.\n3. ⚡ **Auto-Take Lead**: அழைப்பு முடிந்ததும் அல்லது உரையாடலின் போதே **"Save & Convert as Lead in Supabase"** கிளிக் செய்தவுடன் முழுமையான விவரங்கள் Supabase CRM-ல் தானாகப் பதிவாகும்!\n\n👇 *நேரலை அழைப்பு சாளரம் மற்றும் டயலர் உங்கள் திரையில் திறந்துவிட்டது:*`
+          : `📞 *Original Outbound Phone Call Launched & Automated Lead Capture Active!*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n👤 *Customer*: **${targetName}** (${targetCompany})\n📱 *Calling Real Number*: **${targetPhone}**\n⚡ *Call Mode*: **Original Phone Call (Device Cellular Dialer + Real-Time AI Lead Transcriber)**\n💰 *Target Budget*: **₹${estBudget.toLocaleString('en-IN')}**\n\n🎯 *Automated Workflow*:\n1. 📱 **Original Phone Dial**: Telephony dialer launched on your device to call the customer's real phone.\n2. 🎙️ **Live AI Speech Capture**: Listens in Tamil & English as you speak on speaker/headset to transcribe requirements.\n3. ⚡ **Auto-Take Lead to Supabase**: 1-click or automated lead capture writes straight to Supabase PostgreSQL CRM as a Qualified Lead!\n\n👇 *Interactive Call Controller & Live Lead Transcriber is active on your screen:*`,
         leads: targetLead ? [targetLead] : allLeads.slice(0, 4),
         showViewAllBtn: true,
         totalAvailable: activeTotal,
@@ -3694,9 +3738,9 @@ export default function App() {
                         type="button"
                         className="ai-chip"
                         style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 800 }}
-                        onClick={() => handleAiSend('auto call talk customer convert as lead')}
+                        onClick={() => handleAiSend('voice agent call to orginal take lead automate')}
                       >
-                        🎙️ ஆட்டோ கால் & லீட் மாற்றம் (AI Auto-Call)
+                        📞 உண்மையான போன் கால் & லீட் (Call Original)
                       </button>
                       <button
                         type="button"
@@ -3780,9 +3824,9 @@ export default function App() {
                         type="button"
                         className="ai-chip"
                         style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 800 }}
-                        onClick={() => handleAiSend('auto call talk customer convert as lead')}
+                        onClick={() => handleAiSend('voice agent call to orginal take lead automate')}
                       >
-                        🎙️ AI Auto-Call & Convert Lead
+                        📞 Call Original & Auto-Take Lead
                       </button>
                       <button
                         type="button"
@@ -6457,9 +6501,9 @@ export default function App() {
                   type="button"
                   className="ai-chip"
                   style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 800 }}
-                  onClick={() => handleAiSend('auto call talk customer convert as lead')}
+                  onClick={() => handleAiSend('voice agent call to orginal take lead automate')}
                 >
-                  🎙️ ஆட்டோ கால் & லீட் மாற்றம் (AI Auto-Call)
+                  📞 உண்மையான போன் கால் & லீட் (Call Original)
                 </button>
                 <button
                   type="button"
@@ -6543,9 +6587,9 @@ export default function App() {
                   type="button"
                   className="ai-chip"
                   style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 800 }}
-                  onClick={() => handleAiSend('auto call talk customer convert as lead')}
+                  onClick={() => handleAiSend('voice agent call to orginal take lead automate')}
                 >
-                  🎙️ AI Auto-Call & Convert Lead
+                  📞 Call Original & Auto-Take Lead
                 </button>
                 <button
                   type="button"
@@ -7077,6 +7121,75 @@ export default function App() {
               </div>
             </div>
 
+            {/* Mode Switcher: Original Phone Call vs In-Browser Voice Simulation */}
+            <div style={{ display: 'flex', background: '#090d16', padding: '8px 24px', borderBottom: '1px solid #1e293b', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>SELECT CALL MODE:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAutoCallMode('ORIGINAL');
+                  const cleanDigits = autoCallCustomer.phone.replace(/[^0-9+]/g, '');
+                  if (cleanDigits) window.location.href = `tel:${cleanDigits}`;
+                }}
+                style={{
+                  background: autoCallMode === 'ORIGINAL' ? '#047857' : '#1e293b',
+                  color: autoCallMode === 'ORIGINAL' ? '#fff' : '#94a3b8',
+                  border: `1px solid ${autoCallMode === 'ORIGINAL' ? '#10b981' : '#334155'}`,
+                  borderRadius: '6px',
+                  padding: '5px 12px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <Phone size={12} /> 📱 Original Phone Call (Real Device Dialer)
+              </button>
+              <button
+                type="button"
+                onClick={() => setAutoCallMode('SIMULATOR')}
+                style={{
+                  background: autoCallMode === 'SIMULATOR' ? '#0284c7' : '#1e293b',
+                  color: autoCallMode === 'SIMULATOR' ? '#fff' : '#94a3b8',
+                  border: `1px solid ${autoCallMode === 'SIMULATOR' ? '#38bdf8' : '#334155'}`,
+                  borderRadius: '6px',
+                  padding: '5px 12px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <Bot size={12} /> 🎙️ In-Browser AI Voice Simulation
+              </button>
+            </div>
+
+            {/* Original Phone Call Banner */}
+            {autoCallMode === 'ORIGINAL' && (
+              <div style={{ background: '#052e16', borderBottom: '1px solid #10b981', padding: '9px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <PhoneCall size={16} color="#34d399" />
+                  <span style={{ fontSize: '11.5px', color: '#a7f3d0' }}>
+                    <b>Original Phone Call Mode Active:</b> Dials real number <b>{formatDisplayPhone(autoCallCustomer.phone)}</b>. Live mic is listening to transcribe requirements into Supabase Lead.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cleanDigits = autoCallCustomer.phone.replace(/[^0-9+]/g, '');
+                    if (cleanDigits) window.location.href = `tel:${cleanDigits}`;
+                  }}
+                  style={{ background: '#10b981', color: '#064e3b', fontWeight: 700, border: 'none', borderRadius: '4px', padding: '3px 9px', fontSize: '11px', cursor: 'pointer' }}
+                >
+                  📞 Re-dial Real Phone
+                </button>
+              </div>
+            )}
+
             {/* Active Telephony Status & Audio Wave Bar */}
             <div
               style={{
@@ -7546,7 +7659,7 @@ export default function App() {
                     }}
                   >
                     <Rocket size={16} />
-                    <span>{isAutoCallSaving ? 'Saving to Supabase CRM...' : '🚀 Save & Convert as Lead in Supabase'}</span>
+                    <span>{isAutoCallSaving ? 'Saving to Supabase CRM...' : '⚡ Auto-Take Lead into Supabase CRM'}</span>
                   </button>
                 )}
               </div>

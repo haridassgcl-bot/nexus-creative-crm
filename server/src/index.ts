@@ -7,6 +7,7 @@ import auth from './routes/auth';
 import leads from './routes/leads';
 import customers from './routes/customers';
 import tasks from './routes/tasks';
+import telephony from './routes/telephony';
 import { requireAuth } from './middleware/auth';
 
 const app = express();
@@ -154,6 +155,7 @@ app.post('/api/v1/security/enable-rls', async (_req, res) => {
 
 // API Routes
 app.use('/api/v1/auth', auth);
+app.use('/api/v1/telephony', telephony);
 app.use('/api/v1/leads', requireAuth, leads);
 app.use('/api/v1/crm/leads', requireAuth, leads);
 app.use('/api/v1/customers', requireAuth, customers);
