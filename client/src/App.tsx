@@ -3660,64 +3660,6 @@ export default function App() {
         </header>
 
         <div className="content">
-          {/* Global Quick Action Banner: Download All Data */}
-          <div
-            style={{
-              background: 'linear-gradient(135deg, #065f46 0%, #047857 50%, #059669 100%)',
-              color: '#ffffff',
-              padding: '12px 20px',
-              borderRadius: '10px',
-              marginBottom: '20px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              boxShadow: '0 4px 14px rgba(4, 120, 87, 0.25)',
-              border: '1px solid #10b981',
-              flexWrap: 'wrap',
-              gap: '12px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-              <div style={{ background: 'rgba(255,255,255,0.2)', padding: '9px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Download size={22} color="#ffffff" />
-              </div>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <b style={{ fontSize: '15px', color: '#ffffff', letterSpacing: '0.3px' }}>
-                    📥 Download All CRM Data ({totalLeads || 860} Leads)
-                  </b>
-                  <span style={{ background: '#34d399', color: '#064e3b', fontSize: '10px', fontWeight: 800, padding: '2px 7px', borderRadius: '12px' }}>
-                    EXCEL .XLSX
-                  </span>
-                </div>
-                <div style={{ fontSize: '11.5px', color: '#d1fae5', marginTop: '2px' }}>
-                  முழுமையான அனைத்து {totalLeads || 860} லீட்களும் எக்செல் கோப்பாக ஒரே கிளிக்கில் பதிவிறக்கம் செய்ய (All Leads, Phone, Email, Deal Value)
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={exportLeadsToExcel}
-              style={{
-                background: '#ffffff',
-                color: '#065f46',
-                border: '0',
-                padding: '9px 20px',
-                borderRadius: '7px',
-                fontWeight: 800,
-                fontSize: '13px',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
-              }}
-              title="Click to download all leads as Microsoft Excel (.xlsx)"
-            >
-              <Download size={16} color="#059669" /> 📥 DOWNLOAD ALL DATA NOW
-            </button>
-          </div>
-
           {/* Welcome Bar */}
           <div className="welcome">
             <div>
