@@ -47,6 +47,7 @@ import {
   MicOff,
   Volume2,
   VolumeX,
+  Rocket,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -80,6 +81,20 @@ type Lead = {
   city?: string;
   notes?: string;
   createdAt: string;
+};
+
+export type ProjectItem = {
+  id: string;
+  name: string;
+  client: string;
+  category: string;
+  value?: number;
+  progress: number;
+  status: 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'ON_HOLD';
+  due: string;
+  phone?: string;
+  email?: string;
+  leadId?: string;
 };
 
 const SERVICE_CATEGORIES = [
@@ -161,6 +176,21 @@ export default function App() {
   const [totalPages, setTotalPages] = useState<number>(1);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+
+  const initialProjects: ProjectItem[] = [
+    { id: 'proj-1', name: 'Apex Media Dynamic Portal', client: 'Apex Media Solutions', category: 'Web Development', value: 85000, progress: 85, status: 'IN_PROGRESS', due: '20 Nov 2026', phone: '+91 98401 23456', email: 'aravind@apexmedia.in' },
+    { id: 'proj-2', name: 'Office WiFi & Fortinet Firewall Deployment', client: 'Nexus Infotech', category: 'Network Infra', value: 120000, progress: 60, status: 'IN_PROGRESS', due: '25 Nov 2026', phone: '+91 99402 34567', email: 'kavitha@nexusinfo.com' },
+    { id: 'proj-3', name: '3-Counter POS Billing & Thermal Printer SaaS', client: 'Kovai Retail Supermarket', category: 'Billing SaaS', value: 45000, progress: 100, status: 'COMPLETED', due: '10 Nov 2026', phone: '+91 94433 11223', email: 'sid@kovairetail.in' },
+    { id: 'proj-4', name: 'Enterprise Cloud Migration & CI/CD', client: 'Metro Logistics Ltd', category: 'Cloud DevOps', value: 65000, progress: 40, status: 'IN_PROGRESS', due: '30 Nov 2026', phone: '+91 98849 33079', email: 'metro@logistics.in' },
+  ];
+
+  const [projectsList, setProjectsList] = useState<ProjectItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('nexus_crm_projects');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return initialProjects;
+  });
 
   // Selection and Bulk Actions state
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
@@ -1131,6 +1161,97 @@ export default function App() {
     setSuccess(`📱 Opened test WhatsApp alert for +91 9884933079`);
   }
 
+  // ---------------------------------------------------------------------------
+  // 1-CLICK CALL CLIENT ACTION (Launches phone dialer on desktop/mobile)
+  // ---------------------------------------------------------------------------
+  function callClient(lead: Lead | { name: string; phone?: string | null }) {
+    if (!lead.phone) {
+      setError(`⚠️ "${lead.name}" வாடிக்கையாளரிடம் தொலைபேசி எண் இல்லை (No phone number recorded).`);
+      return;
+    }
+    const cleanDigits = lead.phone.replace(/[^0-9+]/g, '');
+    if (!cleanDigits) {
+      setError(`⚠️ "${lead.name}" எண்ணை டயல் செய்ய முடியவில்லை.`);
+      return;
+    }
+    window.location.href = `tel:${cleanDigits}`;
+    setSuccess(`📞 Calling ${lead.name} on ${cleanDigits}... Phone dialer launched.`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // CONVERT LEAD TO PROJECT CLIENT (Lead ➡️ Won Customer ➡️ Active Project)
+  // ---------------------------------------------------------------------------
+  async function convertLeadToProject(
+    lead: Lead | { id: string; name: string; company?: string | null; phone?: string | null; email?: string | null; serviceInterest?: string | null; estimatedValue?: number | null; dealValue?: number | null; priority?: string | null; city?: string | null },
+    customProjectName?: string
+  ) {
+    const estVal = Number((lead as any).estimatedValue || (lead as any).dealValue) || 75000;
+    const projName = customProjectName || `${lead.company || lead.name} - ${lead.serviceInterest || 'Custom Web & Software Development'}`;
+    const category = lead.serviceInterest?.includes('Billing') || lead.serviceInterest?.includes('POS')
+      ? 'Billing SaaS'
+      : lead.serviceInterest?.includes('Network') || lead.serviceInterest?.includes('WiFi')
+      ? 'Network Infra'
+      : lead.serviceInterest?.includes('Cloud')
+      ? 'Cloud DevOps'
+      : 'Web Development';
+
+    const newProj: ProjectItem = {
+      id: `proj-${Date.now()}`,
+      name: projName,
+      client: lead.company || lead.name,
+      category,
+      value: estVal,
+      progress: 15,
+      status: 'IN_PROGRESS',
+      due: new Date(Date.now() + 30 * 86400000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+      phone: lead.phone || '',
+      email: lead.email || '',
+      leadId: lead.id,
+    };
+
+    setProjectsList((prev) => {
+      const updated = [newProj, ...prev.filter((p) => p.leadId !== lead.id)];
+      try {
+        localStorage.setItem('nexus_crm_projects', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    try {
+      if (token && lead.id) {
+        // 1. Mark status as WON in database
+        await fetch(`${API}/crm/leads/bulk-update-status`, {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({ ids: [lead.id], status: 'WON' }),
+        }).catch(() => {});
+
+        // 2. Create customer record
+        await fetch(`${API}/customers`, {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            name: lead.name,
+            company: lead.company || 'Converted Project Client',
+            phone: lead.phone || undefined,
+            email: lead.email || undefined,
+            leadId: lead.id,
+            notes: `Converted to Active Project: ${projName} (Contract Value: ₹${estVal.toLocaleString('en-IN')})`,
+          }),
+        }).catch(() => {});
+
+        loadLeads();
+        loadPipelineLeads();
+        loadCustomers();
+      }
+    } catch (err) {
+      console.error('Error converting lead to project:', err);
+    }
+
+    setSuccess(`🎉 ${lead.name} (${lead.company || 'Client'}) successfully converted to Active Project! Deal marked WON in CRM!`);
+    return newProj;
+  }
+
   // Verify & Enforce Supabase Row-Level Security (RLS)
   async function handleVerifyRls() {
     try {
@@ -1334,6 +1455,113 @@ export default function App() {
             ? `⚠️ லீட் பதிவு செய்வதில் சிக்கல்: ${saveErr.message || 'Error'}. Add Lead படிவத்தை பயன்படுத்தவும்.`
             : `⚠️ Could not auto-save lead: ${saveErr.message || 'Error'}. Please use the Add Lead form.`,
           showAddLeadBtn: true,
+        };
+      }
+    }
+
+    // 0D. DEDICATED CALL CLIENT INTENT ("chat bot will call clinet", "call client", "call lead", "phone client")
+    const isCallClientIntent =
+      qLower.includes('call client') ||
+      qLower.includes('call lead') ||
+      qLower.includes('call clinet') ||
+      qLower.includes('phone client') ||
+      qLower.includes('dial client') ||
+      qLower.includes('dial lead') ||
+      qLower.includes('call now') ||
+      qLower === 'call' ||
+      qLower.startsWith('call ') ||
+      qLower.includes('போன் செய்') ||
+      qLower.includes('அழைக்க') ||
+      qLower.includes('கால் செய்');
+
+    if (isCallClientIntent) {
+      const cleanedTarget = qLower
+        .replace(/(chat|bot|will|call|clinet|client|lead|phone|dial|now|to|for|போன்|செய்|அழைக்க|கால்)/gi, ' ')
+        .trim();
+
+      let targetLead: Lead | undefined;
+      if (cleanedTarget.length >= 2) {
+        targetLead = allLeads.find(
+          (l) =>
+            String(l.name || '').toLowerCase().includes(cleanedTarget) ||
+            String(l.company || '').toLowerCase().includes(cleanedTarget) ||
+            String(l.phone || '').includes(cleanedTarget)
+        );
+      }
+
+      if (!targetLead) {
+        targetLead = allLeads.find((l) => Boolean(l.phone && (l.status === 'PROPOSAL' || l.status === 'QUALIFIED' || l.priority === 'HIGH'))) || allLeads[0];
+      }
+
+      if (targetLead) {
+        const estVal = Number(targetLead.estimatedValue) || 75000;
+        const displayPhone = formatDisplayPhone(targetLead.phone) || targetLead.phone || 'N/A';
+
+        return {
+          id,
+          role: 'bot',
+          time,
+          content: isTa
+            ? `📞 *${targetLead.name} வாடிக்கையாளரை நேரடியாக அழைக்கவும் (Direct Client Dialer)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n🏢 *நிறுவனம்*: ${targetLead.company || 'Direct Client'}\n📞 *தொலைபேசி எண்*: **${displayPhone}**\n💼 *விருப்பமான பணி*: ${targetLead.serviceInterest || 'Custom Web & Software Development'}\n💰 *மதிப்பிடப்பட்ட ஒப்பந்த மதிப்பு*: ₹${estVal.toLocaleString('en-IN')}\n\n🎙️ *ஹரிதாஸ் பேசுவதற்கான அழைப்பு உரையாடல் குறிப்பு (Calling Script)*:\n*"வணக்கம் ${targetLead.name}, நான் Nexus Creative Solutions-லிருந்து ஹரிதாஸ் பேசுகிறேன் (+91 9884933079). நீங்கள் கேட்டிருந்த ${targetLead.serviceInterest || 'சாப்ட்வேர் / வெப்சைட்'} திட்டத்தின் முழுமையான செயல்விளக்கம் & விலை மதிப்பீடு தயாராக உள்ளது. இப்போது 5 நிமிடங்கள் பேசலாமா?"*\n\n👇 *கீழே உள்ள பட்டன்களைப் பயன்படுத்தி உடனே அழைக்கலாம் அல்லது பேசி முடித்ததும் நேரடி திட்டமாக மாற்றலாம் (Convert to Project)*:`
+            : `📞 *Direct Call Client Dialer for ${targetLead.name}*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n🏢 *Company*: ${targetLead.company || 'Direct Client'}\n📞 *Verified Phone*: **${displayPhone}**\n💼 *Service Interest*: ${targetLead.serviceInterest || 'Custom Web & Software Development'}\n💰 *Estimated Contract Value*: ₹${estVal.toLocaleString('en-IN')}\n\n🎙️ *Suggested Calling Script for Haridass (+91 9884933079)*:\n*"Hello ${targetLead.name}, this is Haridass from Nexus Creative Solutions (+91 9884933079). I'm following up on your inquiry regarding ${targetLead.serviceInterest || 'custom web & software solutions'}. We have prepared a customized proposal for ${targetLead.company || 'your business'}. Could we review it briefly?"*\n\n👇 *1-Click Call or Convert to Active Project below*:`,
+          leads: [targetLead],
+          showViewAllBtn: true,
+          totalAvailable: activeTotal,
+        };
+      }
+    }
+
+    // 0E. DEDICATED CONVERT TO PROJECT CLIENT INTENT ("it will be convert project clinet", "convert project", "convert to project")
+    const isConvertProjectIntent =
+      qLower.includes('convert project') ||
+      qLower.includes('convert to project') ||
+      qLower.includes('convert project clinet') ||
+      qLower.includes('project clinet') ||
+      qLower.includes('project client') ||
+      qLower.includes('convert client') ||
+      qLower.includes('convert lead') ||
+      qLower.includes('make project') ||
+      qLower.includes('start project') ||
+      qLower.includes('திட்டமாக மாற்று') ||
+      qLower.includes('ப்ராஜெக்ட்') ||
+      qLower.includes('ப்ராஜெக்ட் கிளைன்ட்');
+
+    if (isConvertProjectIntent) {
+      const cleanedTarget = qLower
+        .replace(/(chat|bot|will|it|be|convert|to|project|clinet|client|lead|make|start|திட்டமாக|மாற்று|ப்ராஜெக்ட்|கிளைன்ட்)/gi, ' ')
+        .trim();
+
+      let targetLead: Lead | undefined;
+      if (cleanedTarget.length >= 2) {
+        targetLead = allLeads.find(
+          (l) =>
+            String(l.name || '').toLowerCase().includes(cleanedTarget) ||
+            String(l.company || '').toLowerCase().includes(cleanedTarget) ||
+            String(l.phone || '').includes(cleanedTarget)
+        );
+      }
+
+      if (!targetLead) {
+        targetLead = allLeads.find((l) => l.status === 'PROPOSAL' || l.status === 'QUALIFIED' || l.priority === 'HIGH') || allLeads[0];
+      }
+
+      if (targetLead) {
+        // Trigger conversion
+        await convertLeadToProject(targetLead);
+        const estVal = Number(targetLead.estimatedValue) || 75000;
+        const gst = Math.round(estVal * 0.18);
+        const totalContract = estVal + gst;
+
+        return {
+          id,
+          role: 'bot',
+          time,
+          content: isTa
+            ? `🎉 *வெற்றிகரமாக திட்டமாக மாற்றப்பட்டது! (Lead Converted to Active Project Client)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n👤 *கிளைன்ட்*: **${targetLead.name}**\n🏢 *நிறுவனம்*: ${targetLead.company || 'Direct Client'}\n📁 *புதிய திட்டம் (Project)*: **${targetLead.company || targetLead.name} - ${targetLead.serviceInterest || 'Custom Web Development'}**\n💰 *அடிப்படைத் தொகை*: ₹${estVal.toLocaleString('en-IN')}\n🏛️ *GST (18%)*: ₹${gst.toLocaleString('en-IN')}\n💳 *மொத்த ஒப்பந்த மதிப்பு*: **₹${totalContract.toLocaleString('en-IN')}**\n⚡ *திட்ட நிலை*: **IN_PROGRESS (Milestones Active)**\n🏆 *CRM நிலை*: **WON** (Customer கணக்கில் சேர்க்கப்பட்டது)\n\n👇 *அடுத்த கட்ட நடவடிக்கைகள்*:\n1. 📂 **"Projects"** பக்கத்தில் இந்த திட்டம் சேர்க்கப்பட்டுவிட்டது. அங்கு Progress கண்காணிக்கலாம்.\n2. 💬 **"💬 WA"** கிளிக் செய்து கிளைன்ட்டிற்கு Project Kickoff வாழ்த்து அனுப்பவும்.\n3. ✉️ **"✉️ Gmail"** கிளிக் செய்து அதிகாரப்பூர்வ Work Order Confirmation அனுப்பவும்:`
+            : `🎉 *Lead Successfully Converted to Active Project Client!*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n👤 *Client*: **${targetLead.name}**\n🏢 *Company*: ${targetLead.company || 'Direct Client'}\n📁 *Active Project*: **${targetLead.company || targetLead.name} - ${targetLead.serviceInterest || 'Custom Web Development'}**\n💰 *Base Amount*: ₹${estVal.toLocaleString('en-IN')}\n🏛️ *GST (18%)*: ₹${gst.toLocaleString('en-IN')}\n💳 *Total Contract Value*: **₹${totalContract.toLocaleString('en-IN')}**\n⚡ *Project Status*: **IN_PROGRESS (Milestones Active)**\n🏆 *CRM Lead Status*: **WON** (Promoted to Customers)\n\n👇 *Immediate Next Steps*:\n1. 📂 Navigate to **Projects** tab to track milestones.\n2. 💬 Click **"💬 WA"** to send Onboarding Kickoff on WhatsApp (+91 9884933079).\n3. ✉️ Click **"✉️ Gmail"** to dispatch official Work Order Confirmation:`,
+          leads: [targetLead],
+          showViewAllBtn: true,
+          totalAvailable: activeTotal,
         };
       }
     }
@@ -2796,6 +3024,9 @@ export default function App() {
                   {tasks.filter((t) => t.status === 'OPEN').length}
                 </span>
               )}
+              {name === 'Projects' && (
+                <span className="nav-count">{projectsList.length}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -3060,6 +3291,22 @@ export default function App() {
                       <button
                         type="button"
                         className="ai-chip"
+                        style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 700 }}
+                        onClick={() => handleAiSend('call follow-up client')}
+                      >
+                        📞 அழைக்க (Call Client)
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        style={{ background: '#f5f3ff', color: '#6d28d9', borderColor: '#ddd6fe', fontWeight: 700 }}
+                        onClick={() => handleAiSend('convert follow-up client to project')}
+                      >
+                        🚀 திட்டமாக மாற்ற (Convert to Project)
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
                         onClick={() => handleAiSend('sales and follow-up reports')}
                       >
                         📊 விற்பனை & பைப்லைன் அறிக்கை
@@ -3122,6 +3369,22 @@ export default function App() {
                       <button
                         type="button"
                         className="ai-chip"
+                        style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 700 }}
+                        onClick={() => handleAiSend('call follow-up client')}
+                      >
+                        📞 Call Client
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        style={{ background: '#f5f3ff', color: '#6d28d9', borderColor: '#ddd6fe', fontWeight: 700 }}
+                        onClick={() => handleAiSend('convert follow-up client to project')}
+                      >
+                        🚀 Convert to Project
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
                         onClick={() => handleAiSend('sales and follow-up reports')}
                       >
                         📊 Sales & Pipeline Report
@@ -3177,6 +3440,26 @@ export default function App() {
                                   📞 {formatDisplayPhone(l.phone) || 'No phone'} • ✉️ {l.email || 'No email'} • ₹{Number(l.estimatedValue || 0).toLocaleString('en-IN')}
                                 </small>
                                 <div className="ai-card-actions">
+                                  {l.phone && (
+                                    <button
+                                      type="button"
+                                      className="btn-xs"
+                                      style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', padding: '3px 8px', fontSize: '10.5px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                      onClick={() => callClient(l)}
+                                      title={`Call client ${l.name} on ${l.phone}`}
+                                    >
+                                      <Phone size={11} /> Call
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="btn-xs"
+                                    style={{ background: '#f5f3ff', color: '#6d28d9', border: '1px solid #ddd6fe', padding: '3px 8px', fontSize: '10px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                    onClick={() => convertLeadToProject(l)}
+                                    title={`Convert ${l.name} to Active Deliverable Project Client`}
+                                  >
+                                    <Rocket size={11} /> Convert Project
+                                  </button>
                                   {l.phone && (
                                     <button
                                       type="button"
@@ -5032,38 +5315,127 @@ export default function App() {
               <div className="panel">
                 <div className="panel-head">
                   <div>
-                    <h2>Active Deliverables & Client Projects</h2>
-                    <p>Tracking technical milestones across Web Development, Network IT, and SaaS Deployments</p>
+                    <h2>Active Deliverables & Client Projects ({projectsList.length})</h2>
+                    <p>Live project tracking, client milestones, and converted leads across Web, Network IT, and SaaS</p>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        const topLead = leads[0];
+                        if (topLead) {
+                          convertLeadToProject(topLead);
+                        } else {
+                          setError('No leads available to convert.');
+                        }
+                      }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                    >
+                      <Rocket size={14} /> Convert Next Lead
+                    </button>
                   </div>
                 </div>
                 <div className="projects-grid">
-                  {[
-                    { name: 'Apex Media Dynamic Portal', client: 'Apex Media Solutions', category: 'Web Development', progress: 85, status: 'IN_PROGRESS', due: '20 Nov 2026' },
-                    { name: 'Office WiFi & Fortinet Firewall Deployment', client: 'Nexus Infotech', category: 'Network Infra', progress: 60, status: 'IN_PROGRESS', due: '25 Nov 2026' },
-                    { name: '3-Counter POS Billing & Thermal Printer SaaS', client: 'Kovai Retail Supermarket', category: 'Billing SaaS', progress: 100, status: 'COMPLETED', due: '10 Nov 2026' },
-                    { name: 'Enterprise Cloud Migration & CI/CD', client: 'Metro Logistics Ltd', category: 'Cloud DevOps', progress: 40, status: 'IN_PROGRESS', due: '30 Nov 2026' },
-                  ].map((proj, idx) => (
-                    <div className="project-card" key={idx}>
+                  {projectsList.map((proj) => (
+                    <div className="project-card" key={proj.id} style={{ position: 'relative' }}>
                       <div className="proj-header">
                         <span className="proj-cat">{proj.category}</span>
-                        <span className={`status ${proj.status === 'COMPLETED' ? 'won' : 'contacted'}`}>{proj.status}</span>
+                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 700, color: '#0369a1', background: '#e0f2fe', padding: '2px 6px', borderRadius: '4px' }}>
+                            ₹{Number(proj.value || 75000).toLocaleString('en-IN')}
+                          </span>
+                          <span className={`status ${proj.status === 'COMPLETED' ? 'won' : 'contacted'}`}>{proj.status}</span>
+                        </div>
                       </div>
-                      <b>{proj.name}</b>
-                      <small>Client: {proj.client}</small>
+                      <b style={{ fontSize: '14px', marginTop: '2px' }}>{proj.name}</b>
+                      <small style={{ color: '#475569' }}>Client: <b>{proj.client}</b></small>
+
                       <div className="proj-progress">
                         <div className="progress-labels">
-                          <span>Completion</span>
+                          <span>Progress</span>
                           <b>{proj.progress}%</b>
                         </div>
                         <div className="bar-track">
                           <div className="bar-fill" style={{ width: `${proj.progress}%`, background: proj.progress === 100 ? '#16a34a' : '#2563eb' }}></div>
                         </div>
                       </div>
+
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', margin: '4px 0' }}>
+                        {proj.phone && (
+                          <button
+                            type="button"
+                            className="btn-xs"
+                            style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', padding: '2px 7px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                            onClick={() => callClient({ name: proj.client, phone: proj.phone })}
+                            title={`Call client on ${proj.phone}`}
+                          >
+                            <Phone size={10} /> Call
+                          </button>
+                        )}
+                        {proj.phone && (
+                          <button
+                            type="button"
+                            className="btn-whatsapp"
+                            style={{ padding: '2px 7px', fontSize: '10px' }}
+                            onClick={() => openWhatsApp({ name: proj.client, phone: proj.phone, company: proj.client, serviceInterest: proj.category })}
+                            title="WhatsApp client"
+                          >
+                            💬 WA
+                          </button>
+                        )}
+                        {proj.email && (
+                          <button
+                            type="button"
+                            className="btn-email"
+                            style={{ padding: '2px 7px', fontSize: '10px' }}
+                            onClick={() => openEmail({ name: proj.client, email: proj.email, company: proj.client, serviceInterest: proj.category })}
+                            title="Email client"
+                          >
+                            ✉️ Gmail
+                          </button>
+                        )}
+                      </div>
+
                       <div className="proj-footer">
                         <small>Target: {proj.due}</small>
-                        <button className="outline" style={{ padding: '5px 9px', fontSize: '11px' }} onClick={() => setSuccess(`Opened project: ${proj.name}`)}>
-                          Manage
-                        </button>
+                        <div style={{ display: 'flex', gap: '5px' }}>
+                          {proj.progress < 100 && (
+                            <button
+                              type="button"
+                              className="outline"
+                              style={{ padding: '3px 7px', fontSize: '10.5px' }}
+                              onClick={() => {
+                                const newProg = Math.min(100, proj.progress + 25);
+                                const newStatus = newProg === 100 ? 'COMPLETED' : 'IN_PROGRESS';
+                                setProjectsList((prev) => {
+                                  const updated = prev.map((p) => p.id === proj.id ? { ...p, progress: newProg, status: newStatus as any } : p);
+                                  localStorage.setItem('nexus_crm_projects', JSON.stringify(updated));
+                                  return updated;
+                                });
+                                setSuccess(`Updated ${proj.name} progress to ${newProg}%`);
+                              }}
+                            >
+                              +25%
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="outline"
+                            style={{ padding: '3px 7px', fontSize: '10.5px' }}
+                            onClick={() => {
+                              const newStatus = proj.status === 'COMPLETED' ? 'IN_PROGRESS' : 'COMPLETED';
+                              const newProg = newStatus === 'COMPLETED' ? 100 : 50;
+                              setProjectsList((prev) => {
+                                const updated = prev.map((p) => p.id === proj.id ? { ...p, progress: newProg, status: newStatus as any } : p);
+                                localStorage.setItem('nexus_crm_projects', JSON.stringify(updated));
+                                return updated;
+                              });
+                              setSuccess(`${proj.name} marked ${newStatus}`);
+                            }}
+                          >
+                            {proj.status === 'COMPLETED' ? 'Reopen' : '✓ Done'}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -5422,6 +5794,26 @@ export default function App() {
                             {l.phone && (
                               <button
                                 type="button"
+                                className="btn-xs"
+                                style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', padding: '3px 7px', fontSize: '10px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                onClick={() => callClient(l)}
+                                title={`Call client ${l.name} on ${l.phone}`}
+                              >
+                                <Phone size={11} /> Call
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              style={{ background: '#f5f3ff', color: '#6d28d9', border: '1px solid #ddd6fe', padding: '3px 7px', fontSize: '9.5px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                              onClick={() => convertLeadToProject(l)}
+                              title={`Convert ${l.name} to Active Deliverable Project Client`}
+                            >
+                              <Rocket size={11} /> Convert Project
+                            </button>
+                            {l.phone && (
+                              <button
+                                type="button"
                                 className="btn-whatsapp"
                                 style={{ padding: '3px 7px', fontSize: '10.5px' }}
                                 onClick={() => openWhatsApp(l, 'ORDER')}
@@ -5624,6 +6016,22 @@ export default function App() {
                 <button
                   type="button"
                   className="ai-chip"
+                  style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 700 }}
+                  onClick={() => handleAiSend('call follow-up client')}
+                >
+                  📞 அழைக்க (Call Client)
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  style={{ background: '#f5f3ff', color: '#6d28d9', borderColor: '#ddd6fe', fontWeight: 700 }}
+                  onClick={() => handleAiSend('convert follow-up client to project')}
+                >
+                  🚀 திட்டமாக மாற்ற (Convert to Project)
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
                   onClick={() => handleAiSend('sales and follow-up reports')}
                 >
                   📊 விற்பனை & பைப்லைன் அறிக்கை
@@ -5682,6 +6090,22 @@ export default function App() {
                   onClick={() => handleAiSend('find lead for follow up client give the new orders')}
                 >
                   🎯 Follow-up Clients & Orders
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 700 }}
+                  onClick={() => handleAiSend('call follow-up client')}
+                >
+                  📞 Call Client
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  style={{ background: '#f5f3ff', color: '#6d28d9', borderColor: '#ddd6fe', fontWeight: 700 }}
+                  onClick={() => handleAiSend('convert follow-up client to project')}
+                >
+                  🚀 Convert to Project
                 </button>
                 <button
                   type="button"
