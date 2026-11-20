@@ -715,8 +715,9 @@ router.post('/auto-discover', async (req, res) => {
 // GET / - List Leads with Search, Filters (Status, Division, Category, Priority)
 // -----------------------------------------------------------------------------
 router.get('/', async (req, res) => {
+  const isAll = req.query.all === 'true' || Number(req.query.limit) >= 10000;
   const page = Math.max(1, Number(req.query.page) || 1);
-  const limit = Math.min(5000, Math.max(1, Number(req.query.limit) || 250));
+  const limit = isAll ? 50000 : Math.min(50000, Math.max(1, Number(req.query.limit) || 250));
   const q = String(req.query.q || '').trim();
   const status = String(req.query.status || '');
   const division = String(req.query.division || '');
@@ -746,8 +747,8 @@ router.get('/', async (req, res) => {
   const [items, total, stageGroup, priorityGroup, aggregateValue] = await Promise.all([
     prisma.lead.findMany({
       where,
-      skip: (page - 1) * limit,
-      take: limit,
+      skip: isAll ? undefined : (page - 1) * limit,
+      take: isAll ? undefined : limit,
       orderBy: { createdAt: 'desc' },
       include: {
         assignedTo: { select: { id: true, name: true } },

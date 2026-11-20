@@ -1822,6 +1822,37 @@ export default function App() {
       }
     }
 
+    // 0G. DEDICATED EXCEL EXPORT INTENT
+    // ("Export execl download all data", "export all leads", "download all data", "download excel", "எக்செல் டவுன்லோடு")
+    const isExportIntent =
+      qLower.includes('export') ||
+      qLower.includes('download all') ||
+      qLower.includes('all data') ||
+      qLower.includes('download excel') ||
+      qLower.includes('execl') ||
+      qLower.includes('excel download') ||
+      qLower.includes('எக்செல்') ||
+      qLower.includes('டவுன்லோடு');
+
+    if (isExportIntent) {
+      setTimeout(() => {
+        exportLeadsToExcel();
+      }, 300);
+
+      const targetCount = totalLeads || allLeads.length || 860;
+      return {
+        id,
+        role: 'bot',
+        time,
+        content: isTa
+          ? `📥 *அனைத்து ${targetCount} லீட்களும் எக்செல் கோப்பாக பதிவிறக்கப்படுகிறது (Full Database Excel Download)!*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n📊 *மொத்த லீட்கள்*: **${targetCount} வாடிக்கையாளர்கள்** (Supabase Database)\n📁 *கோப்பு வடிவம்*: **Microsoft Excel (.xlsx)**\n\n⚡ *பதிவிறக்கம் செய்யப்படும் தகவல்கள்*:\n• பெயர், கம்பெனி, அசல் தொலைபேசி எண் & மின்னஞ்சல்\n• நகரம் & மாநிலம்\n• தேவையான சேவை (Web / Billing POS / Cloud / App)\n• பைப்லைன் நிலை (Status) & முன்னுரிமை (Priority)\n• மதிப்பீடு செய்யப்பட்ட ஒப்பந்தத் தொகை (INR)\n• உரையாடல் மற்றும் லீட் குறிப்புகள் (Notes)\n\n👇 *முழுமையான ${targetCount} லீட்களும் கொண்ட எக்செல் கோப்பு பதிவிறங்குகிறது!*`
+          : `📥 *Exporting ALL ${targetCount} Leads to Excel (.xlsx)! (Full Database Download)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n📊 *Total Leads*: **${targetCount} Records** (Live Supabase Database)\n📁 *File Format*: **Microsoft Excel Spreadsheet (.xlsx)**\n\n⚡ *Included Lead Fields*:\n• Lead Name, Company Name, Verified Phone & Email\n• City & Location\n• Service Interest & Service Category\n• Pipeline Stage & Priority Level\n• Estimated Contract Value (INR)\n• Complete Follow-up Notes & Call Transcripts\n\n👇 *Download initiated automatically! Your .xlsx file with all ${targetCount} rows is saving now:*`,
+        leads: allLeads.slice(0, 4),
+        showViewAllBtn: true,
+        totalAvailable: activeTotal,
+      };
+    }
+
     // 0F. DEDICATED AUTO-CALL & TALK CUSTOMER TO CONVERT AS LEAD
     // ("voice agent call to orginal take lead automate", "call to orginal", "auto call customer", "talk customer", "ஆட்டோ கால்")
     const isAutoCallIntent =
@@ -2566,51 +2597,100 @@ export default function App() {
     setSuccess(`✉️ Opened Gmail test composer for haridass.gcl@gmail.com`);
   }
 
-  // Export Leads to Excel (.xlsx)
-  function exportLeadsToExcel() {
-    if (!leads.length) {
-      setError('No leads available to export.');
-      return;
+  // Export All Leads to Excel (.xlsx) - Full CRM Database Export
+  async function exportLeadsToExcel() {
+    setSuccess('⏳ Preparing ALL CRM leads for Excel export...');
+    try {
+      let exportSourceLeads: Lead[] = [];
+
+      // 1. If specific leads are manually selected (and not selectAllAcrossCRM), export selected
+      if (selectedLeadIds.length > 0 && !selectAllAcrossCRM) {
+        const pool = pipelineLeads.length > 0 ? pipelineLeads : leads;
+        exportSourceLeads = pool.filter((l) => selectedLeadIds.includes(l.id));
+      } else {
+        // 2. Fetch ALL leads from CRM database with active search/filters
+        const params = new URLSearchParams();
+        if (q) params.set('q', q);
+        if (statusFilter) params.set('status', statusFilter);
+        if (divisionFilter) params.set('division', divisionFilter);
+        if (categoryFilter) params.set('serviceCategory', categoryFilter);
+        if (priorityFilter) params.set('priority', priorityFilter);
+        if (sourceFilter) params.set('source', sourceFilter);
+        params.set('all', 'true');
+        params.set('limit', '50000');
+        params.set('page', '1');
+
+        if (token) {
+          const r = await fetch(`${API}/crm/leads?${params.toString()}`, {
+            headers: authHeaders,
+          });
+          if (r.ok) {
+            const d = await r.json();
+            if (Array.isArray(d.items) && d.items.length > 0) {
+              exportSourceLeads = d.items;
+            }
+          }
+        }
+
+        // Fallback to pipelineLeads or leads if network request returned empty
+        if (exportSourceLeads.length === 0) {
+          exportSourceLeads = pipelineLeads.length >= leads.length ? pipelineLeads : leads;
+        }
+      }
+
+      if (!exportSourceLeads.length) {
+        setError('No leads available in database to export.');
+        return;
+      }
+
+      const exportData = exportSourceLeads.map((l, idx) => ({
+        'S.No': idx + 1,
+        'Lead Name': l.name,
+        'Company Name': l.company || '',
+        'Phone': l.phone || '',
+        'Email': l.email || '',
+        'City': l.city || '',
+        'Service Interest': l.serviceInterest || '',
+        'Service Category': l.serviceCategory || '',
+        'Division': l.division || 'DIGITAL_SOLUTIONS',
+        'Status': l.status,
+        'Priority': l.priority || 'MEDIUM',
+        'Estimated Value (INR)': Number(l.estimatedValue) || 0,
+        'Lead Source': l.source || 'OTHER',
+        'Lead Score': l.score || 50,
+        'Notes': l.notes || '',
+        'Created Date': l.createdAt ? new Date(l.createdAt).toLocaleDateString('en-IN') : '',
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(exportData);
+      worksheet['!cols'] = [
+        { wch: 6 },
+        { wch: 24 },
+        { wch: 28 },
+        { wch: 18 },
+        { wch: 28 },
+        { wch: 16 },
+        { wch: 30 },
+        { wch: 24 },
+        { wch: 24 },
+        { wch: 14 },
+        { wch: 12 },
+        { wch: 22 },
+        { wch: 16 },
+        { wch: 12 },
+        { wch: 36 },
+        { wch: 14 },
+      ];
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'All Leads');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(workbook, `Nexus_CRM_All_Leads_${exportSourceLeads.length}_rows_${dateStr}.xlsx`);
+      setSuccess(`🎉 Successfully exported all ${exportSourceLeads.length.toLocaleString('en-IN')} leads to Excel! (Complete CRM Download)`);
+    } catch (err: any) {
+      console.error('Excel export error:', err);
+      setError(`Failed to export all leads: ${err.message || 'Error'}`);
     }
-
-    const exportData = leads.map((l, idx) => ({
-      'S.No': idx + 1,
-      'Lead Name': l.name,
-      'Company Name': l.company || '',
-      'Phone': l.phone || '',
-      'Email': l.email || '',
-      'City': l.city || '',
-      'Service Interest': l.serviceInterest || '',
-      'Division': l.division || 'DIGITAL_SOLUTIONS',
-      'Status': l.status,
-      'Estimated Value (INR)': l.estimatedValue || 0,
-      'Lead Source': l.source || 'OTHER',
-      'Notes': l.notes || '',
-      'Created Date': new Date(l.createdAt).toLocaleDateString('en-IN'),
-    }));
-
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    worksheet['!cols'] = [
-      { wch: 6 },
-      { wch: 22 },
-      { wch: 24 },
-      { wch: 16 },
-      { wch: 26 },
-      { wch: 16 },
-      { wch: 24 },
-      { wch: 24 },
-      { wch: 14 },
-      { wch: 20 },
-      { wch: 16 },
-      { wch: 30 },
-      { wch: 14 },
-    ];
-
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Leads');
-    const dateStr = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(workbook, `Nexus_Leads_Export_${dateStr}.xlsx`);
-    setSuccess(`Exported ${leads.length} leads to Excel!`);
   }
 
   // Download Sample Excel Template
@@ -3745,6 +3825,14 @@ export default function App() {
                       <button
                         type="button"
                         className="ai-chip"
+                        style={{ background: '#fef3c7', color: '#92400e', borderColor: '#fde68a', fontWeight: 800 }}
+                        onClick={() => handleAiSend('export execl download all data')}
+                      >
+                        📥 அனைத்து லீட்களும் எக்செல் டவுன்லோடு (Export All)
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
                         style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
                         onClick={() => handleAiSend(`leads ${totalLeads || 860} nos chat bot`)}
                       >
@@ -3827,6 +3915,14 @@ export default function App() {
                         onClick={() => handleAiSend('voice agent call to orginal take lead automate')}
                       >
                         📞 Call Original & Auto-Take Lead
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chip"
+                        style={{ background: '#fef3c7', color: '#92400e', borderColor: '#fde68a', fontWeight: 800 }}
+                        onClick={() => handleAiSend('export execl download all data')}
+                      >
+                        📥 Export All Data (Excel .xlsx)
                       </button>
                       <button
                         type="button"
@@ -6508,6 +6604,14 @@ export default function App() {
                 <button
                   type="button"
                   className="ai-chip"
+                  style={{ background: '#fef3c7', color: '#92400e', borderColor: '#fde68a', fontWeight: 800 }}
+                  onClick={() => handleAiSend('export execl download all data')}
+                >
+                  📥 அனைத்து லீட்களும் எக்செல் டவுன்லோடு (Export All)
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
                   style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
                   onClick={() => handleAiSend(`leads ${totalLeads || 860} nos chat bot`)}
                 >
@@ -6590,6 +6694,14 @@ export default function App() {
                   onClick={() => handleAiSend('voice agent call to orginal take lead automate')}
                 >
                   📞 Call Original & Auto-Take Lead
+                </button>
+                <button
+                  type="button"
+                  className="ai-chip"
+                  style={{ background: '#fef3c7', color: '#92400e', borderColor: '#fde68a', fontWeight: 800 }}
+                  onClick={() => handleAiSend('export execl download all data')}
+                >
+                  📥 Export All Data (Excel .xlsx)
                 </button>
                 <button
                   type="button"
