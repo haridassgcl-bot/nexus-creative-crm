@@ -51,6 +51,7 @@ import {
   Headphones,
   PhoneCall,
   PhoneForwarded,
+  Menu,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -212,6 +213,9 @@ export default function App() {
     WON: 60,
     LOST: 60,
   });
+
+  // Navigation & Mobile drawer
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
   // Modals
   const [showLeadModal, setShowLeadModal] = useState(false);
@@ -3655,14 +3659,32 @@ export default function App() {
 
   return (
     <div className="shell">
+      {/* Sidebar Backdrop Overlay on Mobile */}
+      {isMobileNavOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setIsMobileNavOpen(false)}
+          aria-label="Close navigation"
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="sidebar">
+      <aside className={`sidebar ${isMobileNavOpen ? 'open' : ''}`}>
         <div className="brand">
           <div className="brand-mark">N</div>
-          <div>
+          <div className="brand-text">
             <b>NEXUS</b>
             <small>CREATIVE CRM</small>
           </div>
+          <button
+            type="button"
+            className="sidebar-mobile-close"
+            onClick={() => setIsMobileNavOpen(false)}
+            title="Close Menu"
+            aria-label="Close menu"
+          >
+            <X size={18} />
+          </button>
         </div>
         <div className="workspace">
           WORKSPACE <span>⌄</span>
@@ -3673,7 +3695,10 @@ export default function App() {
             <button
               key={name}
               className={section === name ? 'active' : ''}
-              onClick={() => setSection(name)}
+              onClick={() => {
+                setSection(name);
+                setIsMobileNavOpen(false);
+              }}
             >
               <Icon size={18} />
               {name}
@@ -3699,7 +3724,10 @@ export default function App() {
         <div style={{ padding: '12px 6px 0', borderTop: '1px solid #27344a' }}>
           <button
             type="button"
-            onClick={exportLeadsToExcel}
+            onClick={() => {
+              exportLeadsToExcel();
+              setIsMobileNavOpen(false);
+            }}
             style={{
               width: '100%',
               background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
@@ -3737,9 +3765,20 @@ export default function App() {
       {/* Main Content Area */}
       <main className="main">
         <header>
-          <div>
-            <span className="crumb">Workspace / </span>
-            <b>{section}</b>
+          <div className="header-left">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setIsMobileNavOpen((prev) => !prev)}
+              aria-label="Toggle navigation menu"
+              title="Open Navigation"
+            >
+              <Menu size={20} />
+            </button>
+            <div className="header-crumb">
+              <span className="crumb">Workspace / </span>
+              <b>{section}</b>
+            </div>
           </div>
           <div className="header-right">
             <button
@@ -3749,17 +3788,18 @@ export default function App() {
               title="Open Nexus CRM AI Assistant"
             >
               <Bot size={15} />
-              <span>AI Assistant</span>
+              <span className="btn-text-desktop">AI Assistant</span>
               <span className="pulse-indicator" style={{ width: '7px', height: '7px' }}></span>
             </button>
             <button
               type="button"
+              className="btn-header-autocall"
               style={{ background: 'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)', color: '#047857', border: '1px solid #a7f3d0', borderRadius: '6px', padding: '5px 11px', fontSize: '11.5px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' }}
               onClick={() => startAutoCall()}
               title="Launch AI Voice Auto-Call Agent (Talk Customer & Convert to Lead)"
             >
               <Headphones size={14} color="#059669" />
-              <span>AI Auto-Call</span>
+              <span className="btn-text-desktop">AI Auto-Call</span>
             </button>
             <span className="today">Chennai · India</span>
             <button type="button" className="icon-btn" title="Notifications">
@@ -3767,7 +3807,7 @@ export default function App() {
             </button>
             <div className="avatar" onClick={logout} title="Haridass R (Click to Sign out)" style={{ cursor: 'pointer' }}>HR</div>
             <button type="button" className="header-logout-btn" onClick={logout} title="Sign out of CRM">
-              <LogOut size={15} /> Sign out
+              <LogOut size={15} /> <span className="btn-text-desktop">Sign out</span>
             </button>
           </div>
         </header>
@@ -3802,7 +3842,7 @@ export default function App() {
                 <Plus size={17} /> Schedule Follow-up
               </button>
             ) : (
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div className="welcome-actions-wrap">
                 <button
                   className="outline"
                   onClick={handleAutoDiscover}
@@ -3838,7 +3878,7 @@ export default function App() {
                   <Headphones size={16} /> AI Auto-Call Agent
                 </button>
                 <button
-                  className="primary"
+                  className="primary btn-full-mobile"
                   onClick={() => setShowLeadModal(true)}
                 >
                   <Plus size={17} /> Add new lead
