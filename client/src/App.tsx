@@ -3068,6 +3068,44 @@ export default function App() {
     }
   }
 
+  // Automatically locate the real header row index (handles titles, blank rows, and notes at the top)
+  function findHeaderRowIndex(matrix: any[][]): number {
+    const headerKeywords = [
+      'name', 'lead', 'client', 'customer', 'person', 'contact',
+      'phone', 'mobile', 'tel', 'cell', 'whatsapp', 'number',
+      'email', 'mail',
+      'company', 'business', 'firm', 'organization',
+      'city', 'location', 'place', 'address',
+      'service', 'scope', 'requirement', 'interest',
+      'status', 'stage', 'priority', 'value', 'amount', 'id', 'gap'
+    ];
+
+    let bestIndex = 0;
+    let bestScore = 0;
+
+    for (let r = 0; r < Math.min(20, matrix.length); r++) {
+      const row = matrix[r];
+      if (!Array.isArray(row)) continue;
+      let score = 0;
+      for (const cell of row) {
+        const str = String(cell || '').toLowerCase().trim();
+        if (!str) continue;
+        for (const kw of headerKeywords) {
+          if (str === kw || str.includes(kw)) {
+            score++;
+            break;
+          }
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = r;
+      }
+    }
+
+    return bestScore >= 2 ? bestIndex : 0;
+  }
+
   // Smart mapper for any Excel/CSV header variations across sheets
   function mapRawRowToLead(raw: Record<string, any>, sheetName?: string) {
     const keys = Object.keys(raw);
@@ -3076,7 +3114,7 @@ export default function App() {
         for (const k of keys) {
           const cleanK = k.toLowerCase().replace(/[^a-z0-9]/g, '');
           const cleanP = p.toLowerCase().replace(/[^a-z0-9]/g, '');
-          if (cleanK === cleanP || cleanK.includes(cleanP)) {
+          if (cleanK === cleanP || cleanK.includes(cleanP) || cleanP.includes(cleanK)) {
             const v = raw[k];
             if (v !== undefined && v !== null && String(v).trim() !== '') {
               return String(v).trim();
@@ -3087,9 +3125,33 @@ export default function App() {
       return '';
     };
 
-    const company = getVal('companyname', 'company', 'organization', 'business', 'firm', 'agency', 'store', 'shop');
-    const phone = getVal('phonenumber', 'mobilenumber', 'mobile', 'phone', 'cell', 'tel', 'whatsapp', 'contact', 'landline', 'officeno', 'contactno');
-    const email = getVal('emailaddress', 'email', 'mailid', 'mail', 'e-mail');
+    const company = getVal(
+      'businessname',
+      'companyname',
+      'company',
+      'organization',
+      'business',
+      'firm',
+      'agency',
+      'store',
+      'shop',
+      'enterprise'
+    );
+    const phone = getVal(
+      'phone',
+      'phonenumber',
+      'mobilenumber',
+      'mobile',
+      'cell',
+      'tel',
+      'whatsapp',
+      'contact',
+      'landline',
+      'officeno',
+      'contactno',
+      'contactnumber'
+    );
+    const email = getVal('email', 'emailaddress', 'mailid', 'mail', 'e-mail');
 
     // STRICT VALIDATION: Lead MUST have either a Phone Number (Mobile/Landline) OR an Email ID
     // Otherwise do NOT load in leads!
@@ -3101,7 +3163,17 @@ export default function App() {
       return null;
     }
 
-    let name = getVal('leadname', 'customername', 'clientname', 'fullname', 'contactperson', 'name', 'client', 'customer');
+    let name = getVal(
+      'contactperson',
+      'person',
+      'leadname',
+      'customername',
+      'clientname',
+      'fullname',
+      'name',
+      'client',
+      'customer'
+    );
     if (!name) {
       if (company) name = company;
       else if (phone) name = `Lead (${phone})`;
@@ -3137,7 +3209,7 @@ export default function App() {
       return null;
     }
 
-    let city = getVal('city', 'location', 'place', 'town', 'district', 'state', 'address');
+    let city = getVal('chennailocation', 'city', 'location', 'place', 'town', 'district', 'state', 'address');
     if (!city && sheetName) {
       const lowerSheet = sheetName.toLowerCase();
       if (lowerSheet.includes('chennai')) city = 'Chennai';
@@ -3148,7 +3220,17 @@ export default function App() {
       else if (lowerSheet.includes('trichy')) city = 'Trichy';
     }
 
-    let serviceInterest = getVal('serviceinterest', 'service', 'interest', 'requirement', 'product', 'project');
+    let serviceInterest = getVal(
+      'requiredscope',
+      'scope',
+      'serviceinterest',
+      'service',
+      'interest',
+      'requirement',
+      'product',
+      'project',
+      'currentdigitalgap'
+    );
     if (!serviceInterest && sheetName) {
       const lowerSheet = sheetName.toLowerCase();
       if (lowerSheet.includes('web') || lowerSheet.includes('software')) serviceInterest = 'Web & Software Solutions';
@@ -3158,7 +3240,18 @@ export default function App() {
       else if (lowerSheet.includes('branding') || lowerSheet.includes('ui') || lowerSheet.includes('ux')) serviceInterest = 'Branding & UI/UX';
     }
 
-    const rawVal = getVal('estimatedvalue', 'budget', 'amount', 'dealvalue', 'cost', 'price');
+    const rawVal = getVal(
+      'estwebappbuildinr',
+      'year1totalinr',
+      'feeinr',
+      'fee',
+      'estimatedvalue',
+      'budget',
+      'amount',
+      'dealvalue',
+      'cost',
+      'price'
+    );
     let estimatedValue: number | undefined = undefined;
     if (rawVal) {
       const parsed = Number(rawVal.replace(/[^0-9.-]+/g, '')) || 0;
@@ -3168,7 +3261,7 @@ export default function App() {
         estimatedValue = Math.min(Math.max(parsed, 0), 999999999);
       }
     }
-    let notes = getVal('notes', 'remarks', 'comment', 'description', 'details');
+    let notes = getVal('currentdigitalgap', 'gap', 'deliverables', 'notes', 'remarks', 'comment', 'description', 'details');
     if (sheetName && sheetName !== 'Sheet1') {
       notes = notes ? `[Sheet: ${sheetName}] ${notes}` : `[Sheet: ${sheetName}]`;
     }
@@ -3181,7 +3274,18 @@ export default function App() {
     }
     if (!division) division = 'DIGITAL_SOLUTIONS';
 
-    const status = getVal('status', 'stage') || 'NEW';
+    let rawPriority = getVal('priority');
+    let priority = 'MEDIUM';
+    if (rawPriority.toUpperCase() === 'HIGH') priority = 'HIGH';
+    else if (rawPriority.toUpperCase() === 'LOW') priority = 'LOW';
+
+    let rawStatus = getVal('outreachstatus', 'status', 'stage') || 'NEW';
+    let status = 'NEW';
+    if (rawStatus.toLowerCase().includes('contact')) status = 'CONTACTED';
+    else if (rawStatus.toLowerCase().includes('propos')) status = 'PROPOSAL';
+    else if (rawStatus.toLowerCase().includes('qualif')) status = 'QUALIFIED';
+    else if (rawStatus.toLowerCase().includes('won')) status = 'WON';
+
     const source = getVal('source', 'leadsource') || 'EXCEL_IMPORT';
 
     return {
@@ -3193,8 +3297,9 @@ export default function App() {
       serviceInterest,
       division,
       status,
+      priority,
       source,
-      estimatedValue,
+      estimatedValue: estimatedValue || 129999,
       notes,
       _sheet: sheetName || 'Default',
     };
@@ -3210,8 +3315,9 @@ export default function App() {
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
-        const bstr = evt.target?.result;
-        const workbook = XLSX.read(bstr, { type: 'binary' });
+        const buffer = evt.target?.result as ArrayBuffer;
+        const data = new Uint8Array(buffer);
+        const workbook = XLSX.read(data, { type: 'array' });
 
         if (!workbook.SheetNames || !workbook.SheetNames.length) {
           setError('The uploaded workbook contains no sheets.');
@@ -3225,7 +3331,14 @@ export default function App() {
         for (const sName of workbook.SheetNames) {
           const ws = workbook.Sheets[sName];
           if (!ws) continue;
-          const rawSheetJson: any[] = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+          // Convert sheet to array of rows to find the actual header row
+          const matrix: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          if (!matrix || !matrix.length) continue;
+
+          const headerIdx = findHeaderRowIndex(matrix);
+          const rawSheetJson: any[] = XLSX.utils.sheet_to_json(ws, { range: headerIdx, defval: '' });
+
           if (rawSheetJson && rawSheetJson.length > 0) {
             const isSummarySheet = sName.toLowerCase().includes('summary') || sName.toLowerCase().includes('overview');
             const mappedRows = rawSheetJson
@@ -3244,7 +3357,7 @@ export default function App() {
         }
 
         if (!allCombinedRows.length) {
-          setError('The uploaded Excel/CSV file contains no data rows across any of its sheets.');
+          setError('The uploaded Excel/CSV file contains no valid leads with Phone or Email across any of its sheets.');
           setBulkSheets([]);
           setBulkRows([]);
           return;
@@ -3264,7 +3377,7 @@ export default function App() {
         setError(`Failed to read file: ${err.message}`);
       }
     };
-    reader.readAsBinaryString(file);
+    reader.readAsArrayBuffer(file);
   }
 
   // Switch sheet view or filter
