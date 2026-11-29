@@ -104,7 +104,12 @@ export default function VoiceAgent({ api, token }: Props) {
         headers: { Authorization: `Bearer ${token}` }
       });
       const sessionData = await sessionResponse.json();
-      if (!sessionResponse.ok || !sessionData.clientSecret) throw new Error(sessionData.error || 'Could not create a voice session.');
+      if (!sessionResponse.ok || !sessionData.clientSecret) {
+        // Surface the specific error code for diagnostics (e.g. invalid_api_key, model_not_found, insufficient_quota)
+        const hint = sessionData.error || 'Could not create a voice session.';
+        const code = sessionData.code ? ` [${sessionData.code}]` : '';
+        throw new Error(hint + code);
+      }
 
       const media = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = media;
@@ -138,7 +143,12 @@ export default function VoiceAgent({ api, token }: Props) {
         headers: { Authorization: `Bearer ${sessionData.clientSecret}`, 'Content-Type': 'application/sdp' },
         body: offer.sdp
       });
-      if (!answerResponse.ok) throw new Error('OpenAI could not establish the voice connection.');
+      if (!answerResponse.ok) {
+        const errText = await answerResponse.text().catch(() => '');
+        const statusCode = answerResponse.status;
+        const snippet = errText.slice(0, 240).replace(/\n/g, ' ');
+        throw new Error(`OpenAI WebRTC failed (HTTP ${statusCode}): ${snippet || answerResponse.statusText}`);
+      }
       const answerSdp = await answerResponse.text();
       await peer.setRemoteDescription({ type: 'answer', sdp: answerSdp });
       setStatus('connected');

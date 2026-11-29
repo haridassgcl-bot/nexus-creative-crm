@@ -68,8 +68,10 @@ router.post('/session', async (_req: Request, res: Response) => {
   }
 
   try {
-    const model = (process.env.OPENAI_REALTIME_MODEL || 'gpt-realtime').trim();
-    const voice = (process.env.OPENAI_REALTIME_VOICE || 'marin').trim();
+    // gpt-realtime-2.1 is the current GA model; override with OPENAI_REALTIME_MODEL env var if needed.
+    const model = (process.env.OPENAI_REALTIME_MODEL || 'gpt-realtime-2.1').trim();
+    const voice = (process.env.OPENAI_REALTIME_VOICE || 'alloy').trim();
+    console.log(`[Voice] Creating Realtime session: model=${model} voice=${voice}`);
     const response = await fetch('https://api.openai.com/v1/realtime/client_secrets', {
       method: 'POST',
       headers: {
@@ -82,24 +84,19 @@ router.post('/session', async (_req: Request, res: Response) => {
         session: {
           type: 'realtime',
           model,
-          output_modalities: ['audio'],
           instructions: voiceInstructions,
           tools: crmTools,
           tool_choice: 'auto',
-          audio: {
-            input: {
-              transcription: { model: 'gpt-4o-mini-transcribe' },
-              turn_detection: { type: 'server_vad' }
-            },
-            output: { voice }
-          }
+          input_audio_transcription: { model: 'whisper-1' },
+          turn_detection: { type: 'server_vad' },
+          voice
         }
       })
     });
 
     const payload = await response.json() as { value?: string; expires_at?: number; session?: { id?: string }; error?: { message?: string; code?: string } };
     if (!response.ok || !payload.value) {
-      console.error('[Voice] Realtime session creation failed:', payload.error?.message || response.statusText);
+      console.error('[Voice] Realtime session creation failed (HTTP', response.status, '):', JSON.stringify(payload.error || payload).slice(0, 400));
       const code = payload.error?.code;
       const hint =
         code === 'invalid_api_key'
