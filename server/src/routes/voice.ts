@@ -62,14 +62,14 @@ const crmTools = [
 ];
 
 router.post('/session', async (_req: Request, res: Response) => {
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = (process.env.OPENAI_API_KEY || '').trim();
   if (!apiKey) {
     return res.status(503).json({ error: 'Voice agent is not configured yet. Add OPENAI_API_KEY to the Render service environment.' });
   }
 
   try {
-    const model = process.env.OPENAI_REALTIME_MODEL || 'gpt-realtime-2.1';
-    const voice = process.env.OPENAI_REALTIME_VOICE || 'marin';
+    const model = (process.env.OPENAI_REALTIME_MODEL || 'gpt-realtime').trim();
+    const voice = (process.env.OPENAI_REALTIME_VOICE || 'marin').trim();
     const response = await fetch('https://api.openai.com/v1/realtime/client_secrets', {
       method: 'POST',
       headers: {
@@ -97,10 +97,19 @@ router.post('/session', async (_req: Request, res: Response) => {
       })
     });
 
-    const payload = await response.json() as { value?: string; expires_at?: number; session?: { id?: string }; error?: { message?: string } };
+    const payload = await response.json() as { value?: string; expires_at?: number; session?: { id?: string }; error?: { message?: string; code?: string } };
     if (!response.ok || !payload.value) {
       console.error('[Voice] Realtime session creation failed:', payload.error?.message || response.statusText);
-      return res.status(502).json({ error: 'Could not start the AI voice session. Check the OpenAI API configuration.' });
+      const code = payload.error?.code;
+      const hint =
+        code === 'invalid_api_key'
+          ? 'OPENAI_API_KEY on Render is invalid or revoked. Generate a new sk-proj-... key in OpenAI and update Render.'
+          : code === 'insufficient_quota'
+          ? 'OpenAI account has insufficient quota/billing credits for Realtime API.'
+          : code === 'model_not_found'
+          ? `OpenAI Realtime model "${model}" is unavailable on this key/project.`
+          : 'Could not start the AI voice session. Check the OpenAI API configuration.';
+      return res.status(502).json({ error: hint, code });
     }
 
     return res.json({ clientSecret: payload.value, expiresAt: payload.expires_at, sessionId: payload.session?.id, model, voice });

@@ -13,7 +13,7 @@
 Add these to the existing `nexus-creative-crm` Render web service:
 
 - `OPENAI_API_KEY` — a server-side OpenAI API key with Realtime API access.
-- `OPENAI_REALTIME_MODEL` — optional; defaults to `gpt-realtime-2.1`.
+- `OPENAI_REALTIME_MODEL` — optional; defaults to `gpt-realtime`.
 - `OPENAI_REALTIME_VOICE` — optional; defaults to `marin`.
 
 Do not put `OPENAI_API_KEY` in Vercel or any `VITE_` variable.

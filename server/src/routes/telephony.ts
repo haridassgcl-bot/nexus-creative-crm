@@ -239,7 +239,7 @@ function fallbackOrderReply(session: CallSession, userSpeech: string): AgentDeci
 }
 
 async function generateAiOrderReply(session: CallSession, userSpeech: string, allowTamilScript: boolean): Promise<AgentDecision> {
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = (process.env.OPENAI_API_KEY || '').trim();
   if (!apiKey) {
     return fallbackOrderReply(session, userSpeech);
   }
