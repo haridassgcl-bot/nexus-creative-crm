@@ -53,3 +53,23 @@
 .voice-agent-dialog-head button { border: 0; border-radius: 8px; width: 32px; height: 32px; color: #fff; background: rgba(255,255,255,.12); font-size: 22px; cursor: pointer; }
 .voice-agent-dialog .voice-agent-page { padding: 16px; }
 @media (max-width: 600px) { .voice-agent-launcher { right: 12px; bottom: 12px; padding: 11px 14px; } .voice-agent-overlay { padding: 0; } .voice-agent-dialog { width: 100%; max-height: 100dvh; height: 100dvh; border-radius: 0; } .voice-agent-dialog .voice-agent-page { padding: 10px; } .voice-agent-hero { padding: 16px; } }
+
+/* Engine Mode Switcher */
+.voice-agent-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.voice-tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #475569; font-size: 13px; font-weight: 700; cursor: pointer; transition: all .2s; }
+.voice-tab:hover { border-color: #94a3b8; color: #1e293b; }
+.voice-tab.active { background: #1e293b; color: #fff; border-color: #1e293b; }
+.voice-tab-badge { font-size: 10px; padding: 2px 6px; border-radius: 999px; font-weight: 800; }
+.voice-tab-badge.free { background: #dcfce7; color: #15803d; }
+.voice-tab-badge.eleven { background: #fef3c7; color: #b45309; }
+.voice-tab-badge.openai { background: #e0e7ff; color: #4338ca; }
+
+/* ElevenLabs Setup Box */
+.elevenlabs-box { width: 100%; display: flex; flex-direction: column; gap: 12px; margin-top: 10px; text-align: left; }
+.elevenlabs-input-group { display: flex; flex-direction: column; gap: 6px; }
+.elevenlabs-input-group label { font-size: 12px; font-weight: 700; color: #334155; }
+.elevenlabs-input { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; font-size: 13px; box-sizing: border-box; }
+.elevenlabs-steps { background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 12px; font-size: 12px; color: #475569; line-height: 1.5; }
+.elevenlabs-steps ol { margin: 6px 0 0; padding-left: 18px; }
+.elevenlabs-steps a { color: #2563eb; font-weight: 600; text-decoration: underline; }
+.elevenlabs-widget-container { width: 100%; display: flex; justify-content: center; margin-top: 14px; min-height: 80px; }

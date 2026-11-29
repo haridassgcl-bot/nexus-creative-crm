@@ -1,0 +1,16 @@
+{
+  "name": "openai-agents-app",
+  "version": "1.0.0",
+  "description": "Runnable application interacting with OpenAI Agents API via curl and direct sessions",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "create-agent": "bash create_agent.sh",
+    "create-agent:win": "powershell -ExecutionPolicy Bypass -File create_agent.ps1",
+    "start-session": "bash start_session.sh",
+    "start-session:win": "powershell -ExecutionPolicy Bypass -File start_session.ps1"
+  },
+  "keywords": ["openai", "agents-api", "curl", "sessions", "streaming"],
+  "author": "",
+  "license": "MIT"
+}
