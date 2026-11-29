@@ -258,6 +258,7 @@ export default function App() {
   const [autoCallCreatedLead, setAutoCallCreatedLead] = useState<Lead | null>(null);
   const [isAutoCallSaving, setIsAutoCallSaving] = useState(false);
   const autoCallTimerRef = useRef<any>(null);
+  const autoCallPollRef = useRef<any>(null);
   const autoCallRecognitionRef = useRef<any>(null);
 
   // Quote form state
@@ -1271,70 +1272,131 @@ export default function App() {
     setShowAutoCallModal(true);
 
     if (autoCallTimerRef.current) clearInterval(autoCallTimerRef.current);
+    if (autoCallPollRef.current) clearInterval(autoCallPollRef.current);
 
     const cleanDigits = String(customerData.phone).replace(/[^0-9+]/g, '');
+    const initTimeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
-    // If ORIGINAL Mode: try backend cloud telephony (Twilio / Bland AI) first, fallback to device tel: dialer
-    if (mode === 'ORIGINAL' && cleanDigits) {
-      void (async () => {
-        try {
-          const res = await fetch(`${API}/telephony/outbound-call`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              phone: cleanDigits,
-              name: customerData.name,
-              company: customerData.company,
-              city: customerData.city,
-              serviceInterest: customerData.serviceInterest,
-              leadId: customerData.leadId,
-            }),
-          });
-          const payload = await res.json().catch(() => ({}));
-          const tStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    if (mode === 'ORIGINAL') {
+      const openingBanner = `📞 Connecting automated AI Voice Order Agent to ${cleanDigits} for ${customerData.serviceInterest} (₹${Number(customerData.budget || 75000).toLocaleString('en-IN')})...`;
+      setAutoCallTranscript([{ speaker: 'AI', text: openingBanner, time: initTimeStr }]);
 
-          if (!res.ok || payload?.success === false) {
+      if (cleanDigits) {
+        void (async () => {
+          try {
+            const res = await fetch(`${API}/telephony/outbound-call`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                phone: cleanDigits,
+                name: customerData.name,
+                company: customerData.company,
+                city: customerData.city,
+                serviceInterest: customerData.serviceInterest,
+                budget: customerData.budget,
+                language: aiLang,
+                leadId: customerData.leadId,
+              }),
+            });
+            const payload = await res.json().catch(() => ({}));
+            const tStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+            if (!res.ok || payload?.success === false) {
+              setAutoCallTranscript((prev) => [
+                ...prev,
+                {
+                  speaker: 'AI',
+                  text: `⚠️ Telephony call failed: ${payload?.error || `HTTP ${res.status}`}${payload?.code ? ` (Code ${payload.code})` : ''}`,
+                  time: tStr,
+                },
+              ]);
+              return;
+            }
+
+            const dispatch = payload?.data;
+            if (dispatch?.mode === 'TWILIO_VOICE' || dispatch?.mode === 'BLAND_AI_TELEPHONY') {
+              setAutoCallStep('CONNECTED');
+              autoCallTimerRef.current = setInterval(() => {
+                setAutoCallDuration((prev) => prev + 1);
+              }, 1000);
+
+              const statusLine = { speaker: 'AI' as const, text: `✅ ${dispatch.message}`, time: tStr };
+              setAutoCallTranscript([statusLine]);
+
+              if (dispatch?.mode === 'TWILIO_VOICE' && dispatch?.callId) {
+                autoCallPollRef.current = setInterval(async () => {
+                  try {
+                    const pollRes = await fetch(`${API}/telephony/call/${encodeURIComponent(dispatch.callId)}`);
+                    if (!pollRes.ok) return;
+                    const callState = await pollRes.json();
+
+                    if (Array.isArray(callState.history) && callState.history.length > 0) {
+                      const liveLines = callState.history.map((h: any) => ({
+                        speaker: (h.role === 'assistant' ? 'AI' : 'CUSTOMER') as 'AI' | 'CUSTOMER',
+                        text: h.text,
+                        time: h.time || tStr,
+                      }));
+                      setAutoCallTranscript([statusLine, ...liveLines]);
+                    }
+
+                    if (callState.serviceInterest || callState.budget) {
+                      setAutoCallCustomer((prev) => ({
+                        ...prev,
+                        serviceInterest: callState.serviceInterest || prev.serviceInterest,
+                        budget: Number(callState.budget) || prev.budget,
+                      }));
+                    }
+
+                    const terminalStatuses = ['ORDER_CONFIRMED', 'COMPLETED', 'BUSY', 'NO-ANSWER', 'FAILED', 'CANCELED'];
+                    if (callState.orderConfirmed) {
+                      if (autoCallPollRef.current) clearInterval(autoCallPollRef.current);
+                      if (autoCallTimerRef.current) clearInterval(autoCallTimerRef.current);
+                      setAutoCallStep('CONVERTED');
+                      loadLeads();
+                      loadPipelineLeads();
+                      setSuccess(`🎉 Order finalized via AI Voice Call for ${customerData.name} (₹${Number(callState.budget || customerData.budget).toLocaleString('en-IN')})!`);
+                    } else if (terminalStatuses.includes(String(callState.status || '').toUpperCase())) {
+                      if (autoCallPollRef.current) clearInterval(autoCallPollRef.current);
+                      if (autoCallTimerRef.current) clearInterval(autoCallTimerRef.current);
+                      loadLeads();
+                      loadPipelineLeads();
+                    }
+                  } catch {
+                    // Keep polling quietly on transient network blips
+                  }
+                }, 2500);
+              }
+            } else {
+              setAutoCallStep('CONNECTED');
+              autoCallTimerRef.current = setInterval(() => {
+                setAutoCallDuration((prev) => prev + 1);
+              }, 1000);
+              try {
+                window.location.href = dispatch?.dialUri || `tel:${cleanDigits}`;
+              } catch (e) {
+                console.warn('Could not launch tel scheme:', e);
+              }
+              setTimeout(() => toggleAutoCallMic(), 600);
+            }
+          } catch (err: any) {
+            const tStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
             setAutoCallTranscript((prev) => [
               ...prev,
               {
                 speaker: 'AI',
-                text: `⚠️ Telephony call failed: ${payload?.error || `HTTP ${res.status}`}${payload?.code ? ` (Code ${payload.code})` : ''}`,
+                text: `⚠️ Could not reach telephony backend: ${err?.message || 'Network error'}. Launching device dialer fallback.`,
                 time: tStr,
               },
             ]);
-            return;
-          }
-
-          const dispatch = payload?.data;
-          if (dispatch?.mode === 'TWILIO_VOICE' || dispatch?.mode === 'BLAND_AI_TELEPHONY') {
-            setAutoCallTranscript((prev) => [
-              ...prev,
-              { speaker: 'AI', text: `✅ ${dispatch.message}`, time: tStr },
-            ]);
-          } else {
             try {
-              window.location.href = dispatch?.dialUri || `tel:${cleanDigits}`;
+              window.location.href = `tel:${cleanDigits}`;
             } catch (e) {
               console.warn('Could not launch tel scheme:', e);
             }
           }
-        } catch (err: any) {
-          const tStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-          setAutoCallTranscript((prev) => [
-            ...prev,
-            {
-              speaker: 'AI',
-              text: `⚠️ Could not reach telephony backend: ${err?.message || 'Network error'}. Launching device dialer fallback.`,
-              time: tStr,
-            },
-          ]);
-          try {
-            window.location.href = `tel:${cleanDigits}`;
-          } catch (e) {
-            console.warn('Could not launch tel scheme:', e);
-          }
-        }
-      })();
+        })();
+      }
+      return;
     }
 
     setTimeout(() => {
@@ -1344,13 +1406,10 @@ export default function App() {
       }, 1000);
 
       const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-      const initialGreeting = mode === 'ORIGINAL'
-        ? (aiLang === 'ta'
-          ? `📞 *உண்மையான போன் அழைப்பு துவங்கப்பட்டது (${cleanDigits})!* உங்கள் சாதனத்தில் டயலர் திறந்துள்ளது. AI வாய்ஸ் லீட் ரெக்கார்டர் நேரலையாக கேட்டுக்கொண்டுள்ளது. வாடிக்கையாளருடன் பேசி முடித்ததும் உடனடியாக "Save & Convert as Lead in Supabase" கிளிக் செய்யவும்.`
-          : `📞 *Original Outbound Phone Call Launched to ${cleanDigits}!* Device dialer opened. Real-time AI Lead Transcriber is listening. Complete the call and click "Save & Convert as Lead in Supabase" to auto-capture into CRM.`)
-        : (aiLang === 'ta'
+      const initialGreeting =
+        aiLang === 'ta'
           ? `வணக்கம் ${customerData.name}! நான் Nexus Creative Solutions-லிருந்து AI வாய்ஸ் ஏஜென்ட் பேசுகிறேன் (+91 9884933079). நீங்கள் கேட்டிருந்த புதிய வெப்சைட், ரீடெய்ல் பில்லிங் POS அல்லது கிளவுட் சேவைகள் பற்றி பேச அழைக்கிறேன். உங்களுக்கு என்ன சேவை தேவைப்படுகிறது?`
-          : `Hello ${customerData.name}! I am the AI Voice Calling Agent from Nexus Creative Solutions (+91 9884933079). I am calling regarding your inquiry for Website, Retail Billing POS or Cloud software services. How can we help your business today?`);
+          : `Hello ${customerData.name}! I am the AI Voice Calling Agent from Nexus Creative Solutions (+91 9884933079). I am calling regarding your inquiry for Website, Retail Billing POS or Cloud software services. How can we help your business today?`;
 
       setAutoCallTranscript([
         {
@@ -1360,13 +1419,7 @@ export default function App() {
         },
       ]);
 
-      if (mode === 'SIMULATOR') {
-        speakVoice(initialGreeting);
-      } else {
-        setTimeout(() => {
-          toggleAutoCallMic();
-        }, 600);
-      }
+      speakVoice(initialGreeting);
     }, 1200);
   }
 
@@ -1515,6 +1568,9 @@ export default function App() {
     }
     if (autoCallTimerRef.current) {
       clearInterval(autoCallTimerRef.current);
+    }
+    if (autoCallPollRef.current) {
+      clearInterval(autoCallPollRef.current);
     }
     setAutoCallIsSpeaking(false);
     setAutoCallIsListening(false);
