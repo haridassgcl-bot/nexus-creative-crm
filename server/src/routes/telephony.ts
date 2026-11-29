@@ -135,8 +135,9 @@ function escapeXml(value: string): string {
 }
 
 function getBackendBaseUrl(req: Request): string {
-  if (process.env.BACKEND_URL) {
-    return process.env.BACKEND_URL.replace(/\/$/, '');
+  const configured = (process.env.BACKEND_URL || '').trim();
+  if (/^https?:\/\/[^\s<>]+$/i.test(configured)) {
+    return configured.replace(/\/$/, '');
   }
   const host = req.get('host');
   if (host && !host.includes('localhost') && !host.includes('127.0.0.1')) {
