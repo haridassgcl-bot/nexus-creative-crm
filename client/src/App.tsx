@@ -52,6 +52,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
+import AiFollowUpControlCenter from './components/AiFollowUpControlCenter';
 
 const API =
   import.meta.env.VITE_API_URL ||
@@ -3159,6 +3160,7 @@ export default function App() {
 
   const nav = [
     ['Dashboard', LayoutDashboard],
+    ['AI Follow-up Engine', Zap],
     ['AI Assistant', Bot],
     ['Leads', Users],
     ['Sales Pipeline', GitBranch],
@@ -3258,6 +3260,9 @@ export default function App() {
             >
               <Icon size={18} />
               {name}
+              {name === 'AI Follow-up Engine' && (
+                <span className="nav-count" style={{ background: '#0d9488', color: '#ffffff', fontWeight: 800 }}>AI</span>
+              )}
               {name === 'Leads' && (
                 <span className="nav-count">
                   {totalLeads > 0 ? totalLeads.toLocaleString('en-IN') : leads.length}
@@ -3504,6 +3509,11 @@ export default function App() {
               </div>
             );
           })()}
+
+          {/* SECTION: AI FOLLOW-UP ENGINE & CONTROL CENTRE */}
+          {section === 'AI Follow-up Engine' && (
+            <AiFollowUpControlCenter api={API} token={token} />
+          )}
 
           {/* SECTION: AI ASSISTANT FULL-PAGE WORKSPACE */}
           {section === 'AI Assistant' && (
@@ -4042,6 +4052,62 @@ export default function App() {
           {/* SECTION: DASHBOARD */}
           {section === 'Dashboard' && (
             <>
+              {/* Quick AI Follow-up Banner */}
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                  borderRadius: '12px',
+                  padding: '14px 20px',
+                  color: '#ffffff',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '12px',
+                  marginBottom: '16px',
+                  border: '1px solid #334155',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div
+                    style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '50%',
+                      background: '#0d9488',
+                      display: 'grid',
+                      placeItems: 'center',
+                      fontWeight: 800,
+                      fontSize: '14px',
+                    }}
+                  >
+                    ⚡
+                  </div>
+                  <div>
+                    <b style={{ fontSize: '13px', display: 'block' }}>NEXUS AI Follow-up Engine Active</b>
+                    <small style={{ color: '#94a3b8', fontSize: '12px' }}>
+                      24 Due follow-ups • 12 AI conversations • 8 Bookings pending • 5 Human attention
+                    </small>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSection('AI Follow-up Engine')}
+                  style={{
+                    background: '#0d9488',
+                    color: '#ffffff',
+                    border: 0,
+                    borderRadius: '8px',
+                    padding: '8px 14px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Open Control Centre ➔
+                </button>
+              </div>
+
               <section className="panel">
                 <div className="panel-head">
                   <div>

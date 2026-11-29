@@ -9,6 +9,7 @@ import customers from './routes/customers';
 import tasks from './routes/tasks';
 import telephony from './routes/telephony';
 import voice from './routes/voice';
+import automation from './routes/automation';
 import { requireAuth } from './middleware/auth';
 
 const app = express();
@@ -163,6 +164,7 @@ app.use('/api/v1/leads', requireAuth, leads);
 app.use('/api/v1/crm/leads', requireAuth, leads);
 app.use('/api/v1/customers', requireAuth, customers);
 app.use('/api/v1/tasks', requireAuth, tasks);
+app.use('/api/v1/automation', requireAuth, automation);
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, '0.0.0.0', () => {
