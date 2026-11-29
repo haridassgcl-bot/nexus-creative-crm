@@ -1,0 +1,55 @@
+/* NEXUS CREATIVE AI Voice Agent */
+.voice-agent-page { display: flex; flex-direction: column; gap: 18px; }
+.voice-agent-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 24px; border-radius: 18px; background: linear-gradient(135deg, #101b36, #172554 65%, #164e63); color: #fff; }
+.voice-agent-eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .14em; color: #93c5fd; }
+.voice-agent-hero h2 { margin: 8px 0; font-size: 26px; }
+.voice-agent-hero p { max-width: 680px; margin: 0; color: #cbd5e1; line-height: 1.6; }
+.voice-agent-status { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: rgba(255,255,255,.12); font-size: 12px; white-space: nowrap; }
+.voice-agent-status span { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+.voice-agent-status.connected span { background: #4ade80; box-shadow: 0 0 0 4px rgba(74,222,128,.14); }
+.voice-agent-status.error span { background: #fb7185; }
+.voice-agent-grid { display: grid; grid-template-columns: minmax(280px, .8fr) minmax(0, 1.2fr); gap: 18px; }
+.voice-agent-card { min-width: 0; padding: 22px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgba(15,23,42,.04); }
+.voice-agent-controls { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.voice-agent-orb { display: grid; place-items: center; width: 94px; height: 94px; border-radius: 50%; background: radial-gradient(circle at 30% 25%, #bfdbfe, #2563eb 72%); box-shadow: 0 12px 34px rgba(37,99,235,.24); }
+.voice-agent-orb span { font-size: 34px; }
+.voice-agent-controls h3 { margin: 18px 0 6px; color: #0f172a; }
+.voice-agent-controls p { margin: 0 0 18px; color: #64748b; font-size: 13px; line-height: 1.55; }
+.voice-agent-controls label { align-self: stretch; text-align: left; margin-bottom: 6px; font-size: 12px; font-weight: 700; color: #475569; }
+.voice-agent-controls select { width: 100%; border: 1px solid #cbd5e1; border-radius: 9px; padding: 11px; background: #fff; color: #0f172a; }
+.voice-start-button,.voice-stop-button { width: 100%; margin: 14px 0 10px; border: 0; border-radius: 9px; padding: 13px 16px; font-weight: 800; cursor: pointer; color: #fff; background: #2563eb; }
+.voice-start-button:disabled { opacity: .65; cursor: wait; }
+.voice-stop-button { background: #be123c; }
+.voice-agent-controls small { color: #64748b; line-height: 1.5; font-size: 11px; }
+.voice-agent-error,.voice-agent-action { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 12px; text-align: left; }
+.voice-agent-error { color: #9f1239; background: #fff1f2; }
+.voice-agent-action { color: #166534; background: #f0fdf4; }
+.voice-agent-transcript { display: flex; flex-direction: column; min-height: 430px; }
+.voice-agent-transcript-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; border-bottom: 1px solid #e2e8f0; padding-bottom: 14px; }
+.voice-agent-transcript-head h3 { margin: 0 0 4px; color: #0f172a; }
+.voice-agent-transcript-head p { margin: 0; color: #64748b; font-size: 12px; }
+.voice-agent-transcript-head button { border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; padding: 6px 10px; color: #475569; cursor: pointer; }
+.voice-agent-lines { display: flex; flex-direction: column; gap: 12px; overflow: auto; max-height: 440px; padding-top: 14px; }
+.voice-agent-empty { display: grid; place-items: center; min-height: 280px; color: #94a3b8; font-size: 13px; text-align: center; }
+.voice-line { padding: 11px 13px; border-radius: 10px; background: #f8fafc; }
+.voice-line.user { background: #eff6ff; }
+.voice-line>div { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; color: #475569; }
+.voice-line time { color: #94a3b8; }
+.voice-line p { margin: 7px 0 0; color: #1e293b; font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+.voice-agent-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 13px 16px; border: 1px solid #dbeafe; border-radius: 12px; background: #eff6ff; color: #1e40af; font-size: 12px; }
+.voice-agent-note b { margin-right: 4px; }
+.voice-agent-note span { padding: 5px 8px; border-radius: 999px; background: #fff; }
+@media (max-width: 850px) { .voice-agent-grid { grid-template-columns: 1fr; } .voice-agent-hero { flex-direction: column; } .voice-agent-transcript { min-height: 340px; } }
+
+/* Floating authenticated CRM voice agent launcher */
+.voice-agent-launcher { position: fixed; z-index: 9000; right: 22px; bottom: 22px; display: inline-flex; align-items: center; gap: 9px; border: 0; border-radius: 999px; padding: 12px 17px; color: #fff; background: linear-gradient(135deg,#1d4ed8,#4338ca); box-shadow: 0 12px 30px rgba(30,64,175,.3); font-size: 13px; font-weight: 800; cursor: pointer; }
+.voice-agent-launcher-icon { font-size: 17px; }
+.voice-agent-launcher i { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; }
+.voice-agent-overlay { position: fixed; z-index: 9500; inset: 0; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(2,6,23,.72); backdrop-filter: blur(5px); }
+.voice-agent-dialog { width: min(1040px,96vw); max-height: 94vh; overflow: auto; border-radius: 18px; background: #f8fafc; box-shadow: 0 30px 90px rgba(0,0,0,.35); }
+.voice-agent-dialog-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 13px 18px; background: #0f172a; color: #fff; }
+.voice-agent-dialog-head div { display: flex; flex-direction: column; gap: 3px; }
+.voice-agent-dialog-head small { color: #bfdbfe; font-size: 11px; }
+.voice-agent-dialog-head button { border: 0; border-radius: 8px; width: 32px; height: 32px; color: #fff; background: rgba(255,255,255,.12); font-size: 22px; cursor: pointer; }
+.voice-agent-dialog .voice-agent-page { padding: 16px; }
+@media (max-width: 600px) { .voice-agent-launcher { right: 12px; bottom: 12px; padding: 11px 14px; } .voice-agent-overlay { padding: 0; } .voice-agent-dialog { width: 100%; max-height: 100dvh; height: 100dvh; border-radius: 0; } .voice-agent-dialog .voice-agent-page { padding: 10px; } .voice-agent-hero { padding: 16px; } }

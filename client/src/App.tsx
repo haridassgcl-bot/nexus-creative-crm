@@ -1274,24 +1274,67 @@ export default function App() {
 
     const cleanDigits = String(customerData.phone).replace(/[^0-9+]/g, '');
 
-    // If ORIGINAL Mode: launch device telephony dialer immediately!
+    // If ORIGINAL Mode: try backend cloud telephony (Twilio / Bland AI) first, fallback to device tel: dialer
     if (mode === 'ORIGINAL' && cleanDigits) {
-      try {
-        window.location.href = `tel:${cleanDigits}`;
-      } catch (e) {
-        console.warn('Could not launch tel scheme:', e);
-      }
-      fetch(`${API}/telephony/outbound-call`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: cleanDigits,
-          name: customerData.name,
-          company: customerData.company,
-          serviceInterest: customerData.serviceInterest,
-          leadId: customerData.leadId,
-        }),
-      }).catch(() => {});
+      void (async () => {
+        try {
+          const res = await fetch(`${API}/telephony/outbound-call`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone: cleanDigits,
+              name: customerData.name,
+              company: customerData.company,
+              city: customerData.city,
+              serviceInterest: customerData.serviceInterest,
+              leadId: customerData.leadId,
+            }),
+          });
+          const payload = await res.json().catch(() => ({}));
+          const tStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+          if (!res.ok || payload?.success === false) {
+            setAutoCallTranscript((prev) => [
+              ...prev,
+              {
+                speaker: 'AI',
+                text: `⚠️ Telephony call failed: ${payload?.error || `HTTP ${res.status}`}${payload?.code ? ` (Code ${payload.code})` : ''}`,
+                time: tStr,
+              },
+            ]);
+            return;
+          }
+
+          const dispatch = payload?.data;
+          if (dispatch?.mode === 'TWILIO_VOICE' || dispatch?.mode === 'BLAND_AI_TELEPHONY') {
+            setAutoCallTranscript((prev) => [
+              ...prev,
+              { speaker: 'AI', text: `✅ ${dispatch.message}`, time: tStr },
+            ]);
+          } else {
+            try {
+              window.location.href = dispatch?.dialUri || `tel:${cleanDigits}`;
+            } catch (e) {
+              console.warn('Could not launch tel scheme:', e);
+            }
+          }
+        } catch (err: any) {
+          const tStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+          setAutoCallTranscript((prev) => [
+            ...prev,
+            {
+              speaker: 'AI',
+              text: `⚠️ Could not reach telephony backend: ${err?.message || 'Network error'}. Launching device dialer fallback.`,
+              time: tStr,
+            },
+          ]);
+          try {
+            window.location.href = `tel:${cleanDigits}`;
+          } catch (e) {
+            console.warn('Could not launch tel scheme:', e);
+          }
+        }
+      })();
     }
 
     setTimeout(() => {

@@ -8,6 +8,7 @@ import leads from './routes/leads';
 import customers from './routes/customers';
 import tasks from './routes/tasks';
 import telephony from './routes/telephony';
+import voice from './routes/voice';
 import { requireAuth } from './middleware/auth';
 
 const app = express();
@@ -50,6 +51,7 @@ app.use(
 );
 
 app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: false }));
 
 // Health check endpoint for Render / monitoring
 app.get('/health', async (_req, res) => {
@@ -156,6 +158,7 @@ app.post('/api/v1/security/enable-rls', async (_req, res) => {
 // API Routes
 app.use('/api/v1/auth', auth);
 app.use('/api/v1/telephony', telephony);
+app.use('/api/v1/voice', requireAuth, voice);
 app.use('/api/v1/leads', requireAuth, leads);
 app.use('/api/v1/crm/leads', requireAuth, leads);
 app.use('/api/v1/customers', requireAuth, customers);
