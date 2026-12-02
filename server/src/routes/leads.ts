@@ -757,9 +757,9 @@ router.get('/', async (req, res) => {
       },
     }),
     prisma.lead.count({ where }),
-    prisma.lead.groupBy({ by: ['status'], _count: { id: true } }),
-    prisma.lead.groupBy({ by: ['priority'], _count: { id: true } }),
-    prisma.lead.aggregate({ _sum: { estimatedValue: true } }),
+    prisma.lead.groupBy({ by: ['status'], where, _count: { id: true } }),
+    prisma.lead.groupBy({ by: ['priority'], where, _count: { id: true } }),
+    prisma.lead.aggregate({ where, _sum: { estimatedValue: true } }),
   ]);
 
   const stageCounts: Record<string, number> = {};

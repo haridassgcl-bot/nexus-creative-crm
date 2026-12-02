@@ -3040,6 +3040,8 @@ export default function App() {
         prev.map((l) => (l.id === id ? { ...l, priority: newPriority } : l))
       );
       setSuccess(`Lead priority updated to ${newPriority}`);
+      void loadLeads();
+      void loadPipelineLeads();
     }
   }
 
@@ -3438,9 +3440,9 @@ export default function App() {
             const calcLow = activePool.filter((x) => x.priority === 'LOW').length;
             const calcValue = activePool.reduce((sum, l) => sum + (Number(l.estimatedValue) || 0), 0);
 
-            const displayHigh = priorityCounts.HIGH && priorityCounts.HIGH > 0 ? priorityCounts.HIGH : calcHigh;
-            const displayLow = priorityCounts.LOW && priorityCounts.LOW > 0 ? priorityCounts.LOW : calcLow;
-            const displayPipelineVal = totalPipelineValue && totalPipelineValue > 0 ? totalPipelineValue : calcValue;
+            const displayHigh = priorityCounts.HIGH ?? calcHigh;
+            const displayLow = priorityCounts.LOW ?? calcLow;
+            const displayPipelineVal = totalPipelineValue ?? calcValue;
             const wonCount = stageCounts.WON ?? activePool.filter((x) => x.status === 'WON').length;
             const actualTotal = totalLeads || activePool.length;
 
