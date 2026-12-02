@@ -1,5 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
+import {
+  cancelFollowUpsForLead,
+  processDueFollowUps,
+  scheduleDay135FollowUps,
+} from '../services/followUpScheduler';
 
 const router = Router();
 
@@ -345,6 +350,105 @@ router.get('/daily-report', async (_req: Request, res: Response) => {
 // -------------------------------------------------------------
 router.get('/logs', (_req: Request, res: Response) => {
   return res.json({ logs: activityLogs });
+});
+
+// -------------------------------------------------------------
+// 6. GET /api/v1/automation/sequences
+// Lists Day 1, Day 3, and Day 5 follow-up sequences
+// -------------------------------------------------------------
+router.get('/sequences', async (_req: Request, res: Response) => {
+  try {
+    const sequences = await prisma.followUpSequence.findMany({
+      include: {
+        lead: {
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            email: true,
+            status: true,
+            whatsappOptIn: true,
+            emailOptIn: true,
+            doNotContact: true,
+          },
+        },
+      },
+      orderBy: [{ scheduledFor: 'asc' }],
+      take: 100,
+    });
+    return res.json({ sequences });
+  } catch (err: any) {
+    console.error('[Automation] Failed to load sequences:', err);
+    return res.status(500).json({ error: 'Failed to load Day 1/3/5 sequences' });
+  }
+});
+
+// -------------------------------------------------------------
+// 7. POST /api/v1/automation/schedule/:leadId
+// Manually schedule Day 1, Day 3, Day 5 follow-ups for a lead
+// -------------------------------------------------------------
+router.post('/schedule/:leadId', async (req: Request, res: Response) => {
+  try {
+    const leadId = String(req.params.leadId);
+    const result = await scheduleDay135FollowUps(leadId);
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Failed to schedule follow-ups' });
+  }
+});
+
+// -------------------------------------------------------------
+// 8. POST /api/v1/automation/cancel/:leadId
+// Manually cancel pending follow-ups for a lead
+// -------------------------------------------------------------
+router.post('/cancel/:leadId', async (req: Request, res: Response) => {
+  try {
+    const leadId = String(req.params.leadId);
+    const count = await cancelFollowUpsForLead(leadId, 'Cancelled manually from Automation dashboard');
+    return res.json({ success: true, cancelledCount: count });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Failed to cancel follow-ups' });
+  }
+});
+
+// -------------------------------------------------------------
+// 9. POST /api/v1/automation/process-due
+// Runs the Day 1/3/5 due follow-up dispatcher immediately
+// -------------------------------------------------------------
+router.post('/process-due', async (_req: Request, res: Response) => {
+  try {
+    const summary = await processDueFollowUps();
+    return res.json({ success: true, ...summary });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Failed to process due follow-ups' });
+  }
+});
+
+// -------------------------------------------------------------
+// 10. GET /api/v1/automation/communications
+// Returns persisted CommunicationLog history and error logs
+// -------------------------------------------------------------
+router.get('/communications', async (req: Request, res: Response) => {
+  try {
+    const channel = typeof req.query.channel === 'string' ? req.query.channel : undefined;
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+
+    const logs = await prisma.communicationLog.findMany({
+      where: {
+        ...(channel ? { channel: channel as any } : {}),
+        ...(status ? { status } : {}),
+      },
+      include: {
+        lead: { select: { id: true, name: true, phone: true, email: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    return res.json({ communications: logs });
+  } catch (err: any) {
+    console.error('[Automation] Failed to load communication logs:', err);
+    return res.status(500).json({ error: 'Failed to load communication logs' });
+  }
 });
 
 export default router;

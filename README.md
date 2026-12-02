@@ -96,3 +96,36 @@ cp .env.example .env
 npm install
 npm run dev
 ```
+
+---
+
+## 🔌 Automation Integrations Deployment (WhatsApp & Gmail)
+
+### Step 1 – Database
+From your `server` folder:
+```bash
+cd server
+npx prisma db push
+npx prisma generate
+```
+
+### Step 2 – Render
+Add the credentials from [`server/.env.integrations.example`](server/.env.integrations.example) to your Render Web Service environment variables.
+
+### Step 3 – Google Gmail OAuth
+1. Enable the **Gmail API** in Google Cloud Console.
+2. Create **OAuth 2.0 Client ID (Web Application)** credentials.
+3. Add this Authorized Redirect URI (Callback URL):
+   ```text
+   https://nexus-creative-crm.onrender.com/api/v1/integrations/gmail/callback
+   ```
+4. Open the **AI Follow-up Engine** dashboard in the CRM -> **WhatsApp & Gmail OAuth** tab -> click **Connect Gmail via OAuth**.
+5. Reference: [Gmail OAuth setup](https://developers.google.com/workspace/gmail/api/auth/web-server)
+
+### Step 4 – Meta WhatsApp Cloud API
+1. Configure `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and `WHATSAPP_VERIFY_TOKEN` in Render.
+2. In the Meta App Dashboard under **WhatsApp -> Configuration -> Webhook**:
+   - **Callback URL**: `https://nexus-creative-crm.onrender.com/api/v1/integrations/whatsapp/webhook`
+   - **Verify Token**: matches `WHATSAPP_VERIFY_TOKEN`
+   - Subscribe to the `messages` webhook field.
+3. Reference: [Meta WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview)

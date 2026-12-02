@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db';
+import { cancelFollowUpsForLead, scheduleDay135FollowUps } from '../services/followUpScheduler';
 
 const router = Router();
 
@@ -880,6 +881,8 @@ router.post('/', async (req, res) => {
   d.serviceCategory = normalizeServiceCategory(d.serviceCategory || d.serviceInterest);
 
   const lead = await prisma.lead.create({ data: d });
+  // Automatically schedule Day 1, Day 3, and Day 5 follow-up sequence
+  void scheduleDay135FollowUps(lead.id).catch(() => undefined);
   res.status(201).json(lead);
 });
 
@@ -933,6 +936,12 @@ router.patch('/:id', async (req, res) => {
         ...(finalScore !== undefined ? { score: finalScore } : {}),
       },
     });
+
+    // Automatically cancel pending Day 1/3/5 follow-ups if lead is closed (WON or LOST)
+    if (lead.status === 'WON' || lead.status === 'LOST') {
+      void cancelFollowUpsForLead(lead.id, `Lead status updated to ${lead.status}`).catch(() => undefined);
+    }
+
     res.json(lead);
   } catch {
     return res.status(404).json({ error: 'Lead not found' });
@@ -1102,6 +1111,12 @@ router.post('/bulk-update-status', async (req, res) => {
       data: { status },
     });
 
+    if (status === 'WON' || status === 'LOST') {
+      for (const leadId of ids) {
+        void cancelFollowUpsForLead(String(leadId), `Bulk status updated to ${status}`).catch(() => undefined);
+      }
+    }
+
     res.json({
       success: true,
       message: `Successfully moved ${result.count} selected lead(s) to "${status}".`,
@@ -1110,6 +1125,37 @@ router.post('/bulk-update-status', async (req, res) => {
   } catch (err: any) {
     console.error('Error during bulk status update:', err);
     res.status(500).json({ error: 'Failed to update leads status', details: err.message });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// PATCH /:id/consent - Update customer consent flags & auto-cancel if opted out
+// -----------------------------------------------------------------------------
+router.patch('/:id/consent', async (req, res) => {
+  const schema = z.object({
+    whatsappOptIn: z.boolean().optional(),
+    emailOptIn: z.boolean().optional(),
+    doNotContact: z.boolean().optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+
+  try {
+    const updated = await prisma.lead.update({
+      where: { id: req.params.id },
+      data: {
+        ...parsed.data,
+        consentUpdatedAt: new Date(),
+      },
+    });
+
+    if (updated.doNotContact || (!updated.whatsappOptIn && !updated.emailOptIn)) {
+      await cancelFollowUpsForLead(updated.id, 'Customer consent disabled');
+    }
+
+    return res.json(updated);
+  } catch {
+    return res.status(404).json({ error: 'Lead not found' });
   }
 });
 

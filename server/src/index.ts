@@ -10,7 +10,9 @@ import tasks from './routes/tasks';
 import telephony from './routes/telephony';
 import voice from './routes/voice';
 import automation from './routes/automation';
+import integrations from './routes/integrations';
 import { requireAuth } from './middleware/auth';
+import { startFollowUpWorker } from './services/followUpScheduler';
 
 const app = express();
 
@@ -51,7 +53,14 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '1mb' }));
+app.use(
+  express.json({
+    limit: '1mb',
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf.toString('utf8');
+    },
+  })
+);
 app.use(express.urlencoded({ extended: false }));
 
 // Health check endpoint for Render / monitoring
@@ -165,11 +174,13 @@ app.use('/api/v1/crm/leads', requireAuth, leads);
 app.use('/api/v1/customers', requireAuth, customers);
 app.use('/api/v1/tasks', requireAuth, tasks);
 app.use('/api/v1/automation', requireAuth, automation);
+app.use('/api/v1/integrations', integrations);
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, '0.0.0.0', () => {
   console.log(`Nexus CRM API listening on port ${port}`);
   ensureRowLevelSecurity();
+  startFollowUpWorker();
 });
 
 process.on('SIGINT', async () => {
