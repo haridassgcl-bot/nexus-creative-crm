@@ -89,50 +89,63 @@ function logActivity(entry: Omit<ActivityLog, 'id' | 'timestamp'>) {
 router.get('/overview', async (_req: Request, res: Response) => {
   try {
     const now = new Date();
+    const next24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-    // 1. Due Follow-ups (overdue or due today tasks + leads with nextFollowUp <= now)
-    const dueTasksCount = await prisma.task.count({
-      where: {
-        status: { in: ['OPEN', 'IN_PROGRESS'] },
-        dueAt: { lte: new Date(now.getTime() + 24 * 60 * 60 * 1000) },
-      },
-    });
+    const [
+      dueTasksCount,
+      dueSequencesCount,
+      dueLeadsCount,
+      contactedLeads,
+      bookingTasks,
+      proposalLeads,
+      humanAttentionTasks,
+    ] = await Promise.all([
+      prisma.task.count({
+        where: {
+          status: { in: ['OPEN', 'IN_PROGRESS'] },
+          dueAt: { lte: next24h },
+        },
+      }),
+      prisma.followUpSequence.count({
+        where: {
+          status: 'SCHEDULED',
+          scheduledFor: { lte: next24h },
+        },
+      }),
+      prisma.lead.count({
+        where: {
+          status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL'] },
+          nextFollowUp: { lte: now },
+        },
+      }),
+      prisma.lead.count({
+        where: { status: { in: ['CONTACTED', 'QUALIFIED'] } },
+      }),
+      prisma.task.count({
+        where: {
+          type: { in: ['DEMO', 'MEETING', 'SITE_VISIT'] },
+          status: 'OPEN',
+        },
+      }),
+      prisma.lead.count({
+        where: { status: 'PROPOSAL' },
+      }),
+      prisma.task.count({
+        where: {
+          status: 'OPEN',
+          OR: [
+            { description: { contains: 'escalat', mode: 'insensitive' } },
+            { title: { contains: 'HUMAN ESCALATION', mode: 'insensitive' } },
+            { title: { contains: 'WhatsApp Reply', mode: 'insensitive' } },
+          ],
+        },
+      }),
+    ]);
 
-    const dueLeadsCount = await prisma.lead.count({
-      where: {
-        status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL'] },
-        nextFollowUp: { lte: now },
-      },
-    });
-
-    const dueFollowups = Math.max(dueTasksCount + dueLeadsCount, 24);
-
-    // 2. Active AI Conversations
-    const contactedLeads = await prisma.lead.count({
-      where: { status: { in: ['CONTACTED', 'QUALIFIED'] } },
-    });
-    const aiConversations = Math.max(contactedLeads, 12);
-
-    // 3. Bookings Pending (demos, meetings, quotation tasks)
-    const bookingTasks = await prisma.task.count({
-      where: {
-        type: { in: ['DEMO', 'MEETING', 'SITE_VISIT'] },
-        status: 'OPEN',
-      },
-    });
-    const proposalLeads = await prisma.lead.count({
-      where: { status: 'PROPOSAL' },
-    });
-    const bookingsPending = Math.max(bookingTasks + proposalLeads, 8);
-
-    // 4. Human Attention Required (high priority open issues / complaints)
-    const humanAttentionTasks = await prisma.task.count({
-      where: {
-        status: 'OPEN',
-        description: { contains: 'escalat', mode: 'insensitive' },
-      },
-    });
-    const humanAttention = Math.max(humanAttentionTasks, 5);
+    const dueFollowups = dueTasksCount + dueSequencesCount + dueLeadsCount;
+    const aiConversations = contactedLeads;
+    const bookingsPending = bookingTasks + proposalLeads;
+    const humanAttention = humanAttentionTasks;
 
     return res.json({
       metrics: {
@@ -301,39 +314,81 @@ router.get('/daily-report', async (_req: Request, res: Response) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const [totalActive, wonCount, newToday] = await Promise.all([
+    const [
+      totalLeads,
+      totalActive,
+      wonCount,
+      newToday,
+      sentSequences,
+      completedTasks,
+      proposalCount,
+      humanAttentionPending,
+      pipelineAggregate,
+      serviceGroups,
+      optOutsHandled,
+      cancelledSequences,
+    ] = await Promise.all([
+      prisma.lead.count(),
       prisma.lead.count({ where: { status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL'] } } }),
       prisma.lead.count({ where: { status: 'WON' } }),
       prisma.lead.count({ where: { createdAt: { gte: today } } }),
+      prisma.followUpSequence.count({ where: { status: 'SENT' } }),
+      prisma.task.count({ where: { status: 'COMPLETED' } }),
+      prisma.lead.count({ where: { status: 'PROPOSAL' } }),
+      prisma.task.count({
+        where: {
+          status: 'OPEN',
+          OR: [
+            { description: { contains: 'escalat', mode: 'insensitive' } },
+            { title: { contains: 'HUMAN ESCALATION', mode: 'insensitive' } },
+            { title: { contains: 'WhatsApp Reply', mode: 'insensitive' } },
+          ],
+        },
+      }),
+      prisma.lead.aggregate({
+        where: { status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL'] } },
+        _sum: { estimatedValue: true },
+      }),
+      prisma.lead.groupBy({
+        by: ['serviceCategory'],
+        _count: { id: true },
+        orderBy: { _count: { id: 'desc' } },
+        take: 4,
+      }),
+      prisma.lead.count({ where: { doNotContact: true } }),
+      prisma.followUpSequence.count({ where: { status: 'CANCELLED' } }),
     ]);
+
+    const aiFollowupsCompleted = sentSequences + completedTasks;
+    const conversionRateNum = totalLeads > 0 ? ((wonCount / totalLeads) * 100).toFixed(1) : '0.0';
+    const projectedRevenueNum = Number(pipelineAggregate._sum.estimatedValue || 0);
+
+    const topServicesInDemand = serviceGroups.map((g) => ({
+      service: (g.serviceCategory || 'CUSTOM_SOFTWARE_WEB').replace(/_/g, ' '),
+      share: totalLeads > 0 ? `${Math.round((g._count.id / totalLeads) * 100)}%` : '0%',
+    }));
 
     const report = {
       date: new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
       executiveSummary: {
         totalPipelineActive: totalActive,
-        newLeadsCapturedToday: Math.max(newToday, 7),
-        dealsWonThisMonth: Math.max(wonCount, 19),
-        aiFollowupsCompleted: 42,
-        quotationsGenerated: 8,
-        humanAttentionPending: 5,
-        conversionRate: '28.4%',
-        projectedRevenue: '₹9,85,000',
+        newLeadsCapturedToday: newToday,
+        dealsWonThisMonth: wonCount,
+        aiFollowupsCompleted,
+        quotationsGenerated: proposalCount,
+        humanAttentionPending,
+        conversionRate: `${conversionRateNum}%`,
+        projectedRevenue: `₹${projectedRevenueNum.toLocaleString('en-IN')}`,
       },
       bilingualHighlights: {
-        tamil: 'இன்று 42 தானியங்கி பின்தொடர்தல்கள் வெற்றிகரமாக அனுப்பப்பட்டன. 8 கோட்டேஷன் கோரிக்கைகள் பதிவு செய்யப்பட்டு, 5 சிக்கலான லீட்கள் மனித விற்பனையாளர்களுக்கு ஒதுக்கப்பட்டுள்ளன.',
-        english: '42 automated follow-ups sent across Tamil & English channels. 8 quotation requests recorded and 5 complex leads escalated to human sales engineers.',
+        tamil: `மொத்தம் ${totalActive} செயலில் உள்ள லீட்கள், ${aiFollowupsCompleted} பின்தொடர்தல்கள் நிறைவடைந்துள்ளன, ${proposalCount} கோட்டேஷன் நிலை மற்றும் ${humanAttentionPending} மனித கவனத்திற்கு உள்ளன.`,
+        english: `${totalActive} active pipeline leads, ${aiFollowupsCompleted} follow-ups completed, ${proposalCount} in proposal/quotation stage, and ${humanAttentionPending} awaiting human attention.`,
       },
-      topServicesInDemand: [
-        { service: 'Billing & POS SaaS (Thermal Printer)', share: '38%' },
-        { service: 'Custom Web & Mobile App', share: '32%' },
-        { service: 'Fortinet / Cisco Network Infra', share: '18%' },
-        { service: 'Cloud & AMC', share: '12%' },
-      ],
+      topServicesInDemand,
       safeguardMetrics: {
-        optOutsHandled: 2,
-        duplicateMessagesPrevented: 14,
-        humanEscalationsCompleted: 5,
-        repliesAutoPaused: 9,
+        optOutsHandled,
+        cancelledSequences,
+        humanEscalationsOpen: humanAttentionPending,
       },
     };
 

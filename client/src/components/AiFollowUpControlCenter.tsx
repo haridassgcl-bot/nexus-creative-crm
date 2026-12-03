@@ -100,10 +100,10 @@ export default function AiFollowUpControlCenter({ api, token }: Props) {
   const [activeTab, setActiveTab] = useState<'overview' | 'integrations' | 'sequences' | 'consent' | 'history'>('overview');
 
   const [metrics, setMetrics] = useState<Metrics>({
-    dueFollowups: 24,
-    aiConversations: 12,
-    bookingsPending: 8,
-    humanAttention: 5,
+    dueFollowups: 0,
+    aiConversations: 0,
+    bookingsPending: 0,
+    humanAttention: 0,
   });
 
   const [controls, setControls] = useState<Controls>({
@@ -493,6 +493,7 @@ export default function AiFollowUpControlCenter({ api, token }: Props) {
   async function openDailyReport() {
     setIsLoadingReport(true);
     setShowDailyReport(true);
+    setErrorBanner('');
     try {
       const res = await fetch(`${api}/automation/daily-report`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -500,37 +501,14 @@ export default function AiFollowUpControlCenter({ api, token }: Props) {
       if (res.ok) {
         const data = await res.json();
         setDailyReportData(data.report);
-        setIsLoadingReport(false);
-        return;
+      } else {
+        setErrorBanner('Could not load live AI Daily Report from backend.');
       }
     } catch {
-      // Fallback report
+      setErrorBanner('Could not connect to backend for AI Daily Report.');
+    } finally {
+      setIsLoadingReport(false);
     }
-
-    setDailyReportData({
-      date: new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
-      executiveSummary: {
-        totalPipelineActive: 1035,
-        newLeadsCapturedToday: 8,
-        dealsWonThisMonth: 19,
-        aiFollowupsCompleted: 42,
-        quotationsGenerated: 8,
-        humanAttentionPending: 5,
-        conversionRate: '28.4%',
-        projectedRevenue: '₹9,85,000',
-      },
-      bilingualHighlights: {
-        tamil: 'இன்று 42 தானியங்கி பின்தொடர்தல்கள் வெற்றிகரமாக திட்டமிடப்பட்டன. 8 கோட்டேஷன் கோரிக்கைகள் பதிவு செய்யப்பட்டு, 5 சிக்கலான லீட்கள் மனித விற்பனையாளர்களுக்கு ஒதுக்கப்பட்டுள்ளன.',
-        english: '42 automated follow-ups sent across Tamil & English channels. 8 quotation requests recorded and 5 complex leads escalated to human sales engineers.',
-      },
-      topServicesInDemand: [
-        { service: 'Billing & POS SaaS (Thermal Printer)', share: '38%' },
-        { service: 'Custom Web & Mobile App', share: '32%' },
-        { service: 'Fortinet / Cisco Network Infra', share: '18%' },
-        { service: 'Cloud & AMC', share: '12%' },
-      ],
-    });
-    setIsLoadingReport(false);
   }
 
   const filteredCommLogs = commLogs.filter((c) => {

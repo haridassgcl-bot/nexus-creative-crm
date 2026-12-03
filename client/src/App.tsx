@@ -202,6 +202,12 @@ export default function App() {
   const [stageCounts, setStageCounts] = useState<Record<string, number>>({});
   const [priorityCounts, setPriorityCounts] = useState<Record<string, number>>({ HIGH: 0, MEDIUM: 0, LOW: 0 });
   const [totalPipelineValue, setTotalPipelineValue] = useState<number>(0);
+  const [automationMetrics, setAutomationMetrics] = useState({
+    dueFollowups: 0,
+    aiConversations: 0,
+    bookingsPending: 0,
+    humanAttention: 0,
+  });
   const [pipelineLeads, setPipelineLeads] = useState<Lead[]>([]);
   const [kanbanStageLimits, setKanbanStageLimits] = useState<Record<string, number>>({
     NEW: 60,
@@ -651,6 +657,12 @@ export default function App() {
       loadCustomers();
       loadTasks();
       loadPipelineLeads();
+      fetch(`${API}/automation/overview`, { headers: authHeaders })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.metrics) setAutomationMetrics(d.metrics);
+        })
+        .catch(() => undefined);
     }
   }, [token, q, statusFilter, divisionFilter, categoryFilter, priorityFilter, sourceFilter, page, pageSize, section]);
 
@@ -4088,7 +4100,10 @@ export default function App() {
                   <div>
                     <b style={{ fontSize: '13px', display: 'block' }}>NEXUS AI Follow-up Engine Active</b>
                     <small style={{ color: '#94a3b8', fontSize: '12px' }}>
-                      24 Due follow-ups • 12 AI conversations • 8 Bookings pending • 5 Human attention
+                      {automationMetrics.dueFollowups.toLocaleString('en-IN')} Due follow-ups •{' '}
+                      {automationMetrics.aiConversations.toLocaleString('en-IN')} AI conversations •{' '}
+                      {automationMetrics.bookingsPending.toLocaleString('en-IN')} Bookings pending •{' '}
+                      {automationMetrics.humanAttention.toLocaleString('en-IN')} Human attention
                     </small>
                   </div>
                 </div>
