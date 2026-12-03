@@ -147,6 +147,73 @@ router.get('/overview', async (_req: Request, res: Response) => {
     const bookingsPending = bookingTasks + proposalLeads;
     const humanAttention = humanAttentionTasks;
 
+    // Fetch actual scheduled due contacts for display
+    const [dueTasksList, dueSequencesList, dueLeadsList] = await Promise.all([
+      prisma.task.findMany({
+        where: {
+          status: { in: ['OPEN', 'IN_PROGRESS'] },
+          dueAt: { lte: next24h },
+        },
+        include: { lead: { select: { id: true, name: true, phone: true, email: true, company: true } } },
+        orderBy: { dueAt: 'asc' },
+        take: 25,
+      }),
+      prisma.followUpSequence.findMany({
+        where: {
+          status: 'SCHEDULED',
+          scheduledFor: { lte: next24h },
+        },
+        include: { lead: { select: { id: true, name: true, phone: true, email: true, company: true } } },
+        orderBy: { scheduledFor: 'asc' },
+        take: 25,
+      }),
+      prisma.lead.findMany({
+        where: {
+          status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL'] },
+          nextFollowUp: { lte: now },
+        },
+        select: { id: true, name: true, phone: true, email: true, company: true, serviceInterest: true, nextFollowUp: true },
+        orderBy: { nextFollowUp: 'asc' },
+        take: 25,
+      }),
+    ]);
+
+    const dueContacts = [
+      ...dueTasksList.map((t) => ({
+        id: `task-${t.id}`,
+        kind: 'TASK',
+        title: t.title,
+        channel: t.type,
+        leadName: t.lead?.name || 'General Task',
+        company: t.lead?.company || '',
+        phone: t.lead?.phone || '',
+        email: t.lead?.email || '',
+        dueAt: t.dueAt.toISOString(),
+      })),
+      ...dueSequencesList.map((s) => ({
+        id: `seq-${s.id}`,
+        kind: `DAY_${s.dayNumber}`,
+        title: `Day ${s.dayNumber} Auto Follow-up`,
+        channel: s.channel,
+        leadName: s.lead?.name || 'Lead',
+        company: s.lead?.company || '',
+        phone: s.lead?.phone || '',
+        email: s.lead?.email || '',
+        dueAt: s.scheduledFor.toISOString(),
+      })),
+      ...dueLeadsList.map((l) => ({
+        id: `lead-${l.id}`,
+        kind: 'LEAD_FOLLOWUP',
+        title: l.serviceInterest || 'Lead Follow-up Due',
+        channel: l.phone ? 'WHATSAPP' : 'GMAIL',
+        leadName: l.name,
+        company: l.company || '',
+        phone: l.phone || '',
+        email: l.email || '',
+        dueAt: (l.nextFollowUp || now).toISOString(),
+      })),
+    ];
+
     return res.json({
       metrics: {
         dueFollowups,
@@ -154,6 +221,7 @@ router.get('/overview', async (_req: Request, res: Response) => {
         bookingsPending,
         humanAttention,
       },
+      dueContacts,
       controls: automationControls,
       recentLogs: activityLogs.slice(0, 10),
       timestamp: new Date().toISOString(),
