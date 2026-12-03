@@ -147,8 +147,16 @@ router.get('/overview', async (_req: Request, res: Response) => {
     const bookingsPending = bookingTasks + proposalLeads;
     const humanAttention = humanAttentionTasks;
 
-    // Fetch actual scheduled due contacts for display
-    const [dueTasksList, dueSequencesList, dueLeadsList] = await Promise.all([
+    // Fetch actual scheduled due contacts, active conversations, bookings, and human attention items
+    const [
+      dueTasksList,
+      dueSequencesList,
+      dueLeadsList,
+      conversationLeadsList,
+      bookingTasksList,
+      proposalLeadsList,
+      humanTasksList,
+    ] = await Promise.all([
       prisma.task.findMany({
         where: {
           status: { in: ['OPEN', 'IN_PROGRESS'] },
@@ -174,6 +182,40 @@ router.get('/overview', async (_req: Request, res: Response) => {
         },
         select: { id: true, name: true, phone: true, email: true, company: true, serviceInterest: true, nextFollowUp: true },
         orderBy: { nextFollowUp: 'asc' },
+        take: 25,
+      }),
+      prisma.lead.findMany({
+        where: { status: { in: ['CONTACTED', 'QUALIFIED'] } },
+        select: { id: true, name: true, phone: true, email: true, company: true, status: true, serviceInterest: true, updatedAt: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 30,
+      }),
+      prisma.task.findMany({
+        where: {
+          type: { in: ['DEMO', 'MEETING', 'SITE_VISIT'] },
+          status: 'OPEN',
+        },
+        include: { lead: { select: { id: true, name: true, phone: true, email: true, company: true } } },
+        orderBy: { dueAt: 'asc' },
+        take: 25,
+      }),
+      prisma.lead.findMany({
+        where: { status: 'PROPOSAL' },
+        select: { id: true, name: true, phone: true, email: true, company: true, serviceInterest: true, estimatedValue: true, updatedAt: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 25,
+      }),
+      prisma.task.findMany({
+        where: {
+          status: 'OPEN',
+          OR: [
+            { description: { contains: 'escalat', mode: 'insensitive' } },
+            { title: { contains: 'HUMAN ESCALATION', mode: 'insensitive' } },
+            { title: { contains: 'WhatsApp Reply', mode: 'insensitive' } },
+          ],
+        },
+        include: { lead: { select: { id: true, name: true, phone: true, email: true, company: true } } },
+        orderBy: { dueAt: 'asc' },
         take: 25,
       }),
     ]);
@@ -214,6 +256,55 @@ router.get('/overview', async (_req: Request, res: Response) => {
       })),
     ];
 
+    const conversationThreads = conversationLeadsList.map((l) => ({
+      id: `conv-${l.id}`,
+      kind: l.status,
+      title: l.serviceInterest || 'Bilingual Tamil & English Thread',
+      channel: l.phone ? 'WHATSAPP / VOICE' : 'GMAIL',
+      leadName: l.name,
+      company: l.company || '',
+      phone: l.phone || '',
+      email: l.email || '',
+      dueAt: l.updatedAt.toISOString(),
+    }));
+
+    const pendingBookings = [
+      ...bookingTasksList.map((t) => ({
+        id: `book-task-${t.id}`,
+        kind: t.type,
+        title: t.title,
+        channel: t.type,
+        leadName: t.lead?.name || 'Booking',
+        company: t.lead?.company || '',
+        phone: t.lead?.phone || '',
+        email: t.lead?.email || '',
+        dueAt: t.dueAt.toISOString(),
+      })),
+      ...proposalLeadsList.map((l) => ({
+        id: `prop-${l.id}`,
+        kind: 'PROPOSAL',
+        title: `${l.serviceInterest || 'Quotation Review'}${l.estimatedValue ? ` (₹${Number(l.estimatedValue).toLocaleString('en-IN')})` : ''}`,
+        channel: 'QUOTATION',
+        leadName: l.name,
+        company: l.company || '',
+        phone: l.phone || '',
+        email: l.email || '',
+        dueAt: l.updatedAt.toISOString(),
+      })),
+    ];
+
+    const humanAttentionList = humanTasksList.map((t) => ({
+      id: `hum-${t.id}`,
+      kind: 'ESCALATED',
+      title: t.title,
+      channel: t.type,
+      leadName: t.lead?.name || 'Lead',
+      company: t.lead?.company || '',
+      phone: t.lead?.phone || '',
+      email: t.lead?.email || '',
+      dueAt: t.dueAt.toISOString(),
+    }));
+
     return res.json({
       metrics: {
         dueFollowups,
@@ -222,6 +313,9 @@ router.get('/overview', async (_req: Request, res: Response) => {
         humanAttention,
       },
       dueContacts,
+      conversationThreads,
+      pendingBookings,
+      humanAttentionList,
       controls: automationControls,
       recentLogs: activityLogs.slice(0, 10),
       timestamp: new Date().toISOString(),

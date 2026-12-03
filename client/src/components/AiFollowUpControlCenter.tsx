@@ -152,7 +152,10 @@ export default function AiFollowUpControlCenter({ api, token }: Props) {
   const [consentLeads, setConsentLeads] = useState<ConsentLead[]>([]);
   const [selectedLeadForSchedule, setSelectedLeadForSchedule] = useState('');
   const [dueContacts, setDueContacts] = useState<DueContact[]>([]);
-  const [showDueContacts, setShowDueContacts] = useState(false);
+  const [conversationThreads, setConversationThreads] = useState<DueContact[]>([]);
+  const [pendingBookings, setPendingBookings] = useState<DueContact[]>([]);
+  const [humanAttentionList, setHumanAttentionList] = useState<DueContact[]>([]);
+  const [activeCardPanel, setActiveCardPanel] = useState<'due' | 'conversations' | 'bookings' | 'human' | null>(null);
 
   useEffect(() => {
     fetchOverview();
@@ -184,6 +187,9 @@ export default function AiFollowUpControlCenter({ api, token }: Props) {
         const data = await res.json();
         if (data.metrics) setMetrics(data.metrics);
         if (data.dueContacts) setDueContacts(data.dueContacts);
+        if (data.conversationThreads) setConversationThreads(data.conversationThreads);
+        if (data.pendingBookings) setPendingBookings(data.pendingBookings);
+        if (data.humanAttentionList) setHumanAttentionList(data.humanAttentionList);
         if (data.controls) setControls(data.controls);
         if (data.recentLogs) setLogs(data.recentLogs);
       }
@@ -640,88 +646,115 @@ export default function AiFollowUpControlCenter({ api, token }: Props) {
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
             <div
-              onClick={() => setShowDueContacts((v) => !v)}
-              style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px', borderLeft: '5px solid #2563eb', cursor: 'pointer' }}
+              onClick={() => setActiveCardPanel((p) => (p === 'due' ? null : 'due'))}
+              style={{ background: '#ffffff', border: activeCardPanel === 'due' ? '2px solid #2563eb' : '1px solid #e2e8f0', borderRadius: '14px', padding: '20px', borderLeft: '5px solid #2563eb', cursor: 'pointer' }}
               title="Click to show scheduled contacts ready"
             >
               <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Due Follow-ups</div>
               <div style={{ fontSize: '36px', fontWeight: 800, color: '#1e293b', margin: '4px 0' }}>{metrics.dueFollowups}</div>
               <div style={{ fontSize: '12px', color: '#2563eb', fontWeight: 600 }}>
-                {showDueContacts ? 'Hide scheduled contacts ▲' : 'Show scheduled contacts ▼'}
+                {activeCardPanel === 'due' ? 'Hide scheduled contacts ▲' : 'Show scheduled contacts ▼'}
               </div>
             </div>
 
-            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px', borderLeft: '5px solid #0d9488' }}>
+            <div
+              onClick={() => setActiveCardPanel((p) => (p === 'conversations' ? null : 'conversations'))}
+              style={{ background: '#ffffff', border: activeCardPanel === 'conversations' ? '2px solid #0d9488' : '1px solid #e2e8f0', borderRadius: '14px', padding: '20px', borderLeft: '5px solid #0d9488', cursor: 'pointer' }}
+              title="Click to show active Tamil & English threads"
+            >
               <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>AI Conversations</div>
               <div style={{ fontSize: '36px', fontWeight: 800, color: '#1e293b', margin: '4px 0' }}>{metrics.aiConversations}</div>
-              <div style={{ fontSize: '12px', color: '#0d9488', fontWeight: 600 }}>Active Tamil & English threads</div>
+              <div style={{ fontSize: '12px', color: '#0d9488', fontWeight: 600 }}>
+                {activeCardPanel === 'conversations' ? 'Hide Tamil & English threads ▲' : 'Show Tamil & English threads ▼'}
+              </div>
             </div>
 
-            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px', borderLeft: '5px solid #f59e0b' }}>
+            <div
+              onClick={() => setActiveCardPanel((p) => (p === 'bookings' ? null : 'bookings'))}
+              style={{ background: '#ffffff', border: activeCardPanel === 'bookings' ? '2px solid #f59e0b' : '1px solid #e2e8f0', borderRadius: '14px', padding: '20px', borderLeft: '5px solid #f59e0b', cursor: 'pointer' }}
+              title="Click to show demos & quotation reviews"
+            >
               <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Bookings Pending</div>
               <div style={{ fontSize: '36px', fontWeight: 800, color: '#1e293b', margin: '4px 0' }}>{metrics.bookingsPending}</div>
-              <div style={{ fontSize: '12px', color: '#b45309', fontWeight: 600 }}>Demos & quotation reviews</div>
+              <div style={{ fontSize: '12px', color: '#b45309', fontWeight: 600 }}>
+                {activeCardPanel === 'bookings' ? 'Hide demos & quotations ▲' : 'Show demos & quotations ▼'}
+              </div>
             </div>
 
-            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px', borderLeft: '5px solid #ef4444' }}>
+            <div
+              onClick={() => setActiveCardPanel((p) => (p === 'human' ? null : 'human'))}
+              style={{ background: '#ffffff', border: activeCardPanel === 'human' ? '2px solid #ef4444' : '1px solid #e2e8f0', borderRadius: '14px', padding: '20px', borderLeft: '5px solid #ef4444', cursor: 'pointer' }}
+              title="Click to show escalated leads"
+            >
               <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Human Attention</div>
               <div style={{ fontSize: '36px', fontWeight: 800, color: '#ef4444', margin: '4px 0' }}>{metrics.humanAttention}</div>
-              <div style={{ fontSize: '12px', color: '#b91c1c', fontWeight: 600 }}>Escalated leads & custom pricing</div>
+              <div style={{ fontSize: '12px', color: '#b91c1c', fontWeight: 600 }}>
+                {activeCardPanel === 'human' ? 'Hide escalated leads ▲' : 'Show escalated leads ▼'}
+              </div>
             </div>
           </div>
 
-          {showDueContacts && (
-            <div style={{ background: '#ffffff', border: '1px solid #bfdbfe', borderRadius: '14px', padding: '20px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>Scheduled Contacts Ready ({dueContacts.length})</h3>
-                <button
-                  onClick={() => setShowDueContacts(false)}
-                  style={{ background: '#f1f5f9', border: 0, borderRadius: '6px', padding: '4px 10px', fontSize: '12px', cursor: 'pointer' }}
-                >
-                  Close
-                </button>
-              </div>
-              {dueContacts.length === 0 ? (
-                <div style={{ padding: '16px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
-                  No due follow-up contacts right now. Click "⚡ Run Follow-up Engine" or schedule Day 1/3/5 follow-ups to queue contacts.
+          {activeCardPanel && (() => {
+            const panelConfig = {
+              due: { title: 'Scheduled Contacts Ready (Due Follow-ups)', items: dueContacts, dateCol: 'Due Time', emptyMsg: 'No due follow-up contacts right now.' },
+              conversations: { title: 'Active Tamil & English Threads (AI Conversations)', items: conversationThreads, dateCol: 'Last Activity', emptyMsg: 'No active contacted/qualified threads yet.' },
+              bookings: { title: 'Demos & Quotation Reviews (Bookings Pending)', items: pendingBookings, dateCol: 'Scheduled / Updated', emptyMsg: 'No pending demos or quotation reviews.' },
+              human: { title: 'Human Attention Required (Escalated Leads)', items: humanAttentionList, dateCol: 'Flagged At', emptyMsg: 'No leads currently escalated for human attention.' },
+            }[activeCardPanel];
+
+            return (
+              <div style={{ background: '#ffffff', border: '1px solid #bfdbfe', borderRadius: '14px', padding: '20px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>{panelConfig.title} ({panelConfig.items.length})</h3>
+                  <button
+                    onClick={() => setActiveCardPanel(null)}
+                    style={{ background: '#f1f5f9', border: 0, borderRadius: '6px', padding: '4px 10px', fontSize: '12px', cursor: 'pointer' }}
+                  >
+                    Close
+                  </button>
                 </div>
-              ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
-                    <thead>
-                      <tr style={{ borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '11px', textTransform: 'uppercase' }}>
-                        <th style={{ padding: '8px' }}>Lead</th>
-                        <th style={{ padding: '8px' }}>Contact</th>
-                        <th style={{ padding: '8px' }}>Follow-up</th>
-                        <th style={{ padding: '8px' }}>Channel</th>
-                        <th style={{ padding: '8px' }}>Due Time</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dueContacts.map((dc) => (
-                        <tr key={dc.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '8px', fontWeight: 600 }}>
-                            {dc.leadName}
-                            {dc.company ? <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 400 }}>{dc.company}</div> : null}
-                          </td>
-                          <td style={{ padding: '8px', fontSize: '12px', color: '#334155' }}>{dc.phone || dc.email || '—'}</td>
-                          <td style={{ padding: '8px', fontSize: '12px' }}>{dc.title}</td>
-                          <td style={{ padding: '8px' }}>
-                            <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: '#eff6ff', color: '#1d4ed8' }}>
-                              {dc.channel}
-                            </span>
-                          </td>
-                          <td style={{ padding: '8px', fontSize: '12px', color: '#64748b' }}>
-                            {new Date(dc.dueAt).toLocaleString('en-IN')}
-                          </td>
+                {panelConfig.items.length === 0 ? (
+                  <div style={{ padding: '16px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+                    {panelConfig.emptyMsg}
+                  </div>
+                ) : (
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+                      <thead>
+                        <tr style={{ borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '11px', textTransform: 'uppercase' }}>
+                          <th style={{ padding: '8px' }}>Lead</th>
+                          <th style={{ padding: '8px' }}>Contact</th>
+                          <th style={{ padding: '8px' }}>Details</th>
+                          <th style={{ padding: '8px' }}>Channel / Stage</th>
+                          <th style={{ padding: '8px' }}>{panelConfig.dateCol}</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
+                      </thead>
+                      <tbody>
+                        {panelConfig.items.map((item) => (
+                          <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td style={{ padding: '8px', fontWeight: 600 }}>
+                              {item.leadName}
+                              {item.company ? <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 400 }}>{item.company}</div> : null}
+                            </td>
+                            <td style={{ padding: '8px', fontSize: '12px', color: '#334155' }}>{item.phone || item.email || '—'}</td>
+                            <td style={{ padding: '8px', fontSize: '12px' }}>{item.title}</td>
+                            <td style={{ padding: '8px' }}>
+                              <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: '#eff6ff', color: '#1d4ed8' }}>
+                                {item.channel}
+                              </span>
+                            </td>
+                            <td style={{ padding: '8px', fontSize: '12px', color: '#64748b' }}>
+                              {new Date(item.dueAt).toLocaleString('en-IN')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: '20px' }}>
             <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '22px' }}>
