@@ -73,8 +73,17 @@ router.get('/gmail/auth-url', requireAuth, (req: Request, res: Response) => {
     });
   }
 
+  const rawReturnTo =
+    (typeof req.query.returnTo === 'string' && req.query.returnTo) ||
+    (typeof req.headers.origin === 'string' && req.headers.origin) ||
+    '';
+  const safeReturnTo =
+    /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|[a-z0-9-]+\.vercel\.app|([a-z0-9-]+\.)?nexuscreative\.site)$/i.test(rawReturnTo)
+      ? rawReturnTo.replace(/\/$/, '')
+      : undefined;
+
   const stateToken = jwt.sign(
-    { userId: req.user!.id, purpose: 'gmail_oauth' },
+    { userId: req.user!.id, purpose: 'gmail_oauth', ...(safeReturnTo ? { returnTo: safeReturnTo } : {}) },
     JWT_SECRET,
     { expiresIn: '15m' }
   );
@@ -92,7 +101,18 @@ router.get('/gmail/callback', async (req: Request, res: Response) => {
   const state = typeof req.query.state === 'string' ? req.query.state : '';
   const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
 
-  const frontendBase = (process.env.FRONTEND_URL || 'https://crm.nexuscreative.site').trim().replace(/\/$/, '');
+  const defaultFrontend = (process.env.FRONTEND_URL || 'https://nexus-creative-crm.vercel.app').trim().replace(/\/$/, '');
+
+  let decoded: { userId?: string; purpose?: string; returnTo?: string } = {};
+  if (state) {
+    try {
+      decoded = jwt.verify(state, JWT_SECRET) as { userId?: string; purpose?: string; returnTo?: string };
+    } catch {
+      return res.status(400).send('Invalid or expired OAuth state.');
+    }
+  }
+
+  const frontendBase = decoded.returnTo || defaultFrontend;
 
   if (oauthError) {
     return res.redirect(`${frontendBase}/?gmail=error&reason=${encodeURIComponent(oauthError)}`);
@@ -103,7 +123,6 @@ router.get('/gmail/callback', async (req: Request, res: Response) => {
   }
 
   try {
-    const decoded = jwt.verify(state, JWT_SECRET) as { userId?: string; purpose?: string };
     if (!decoded.userId || decoded.purpose !== 'gmail_oauth') {
       return res.status(400).send('Invalid OAuth state.');
     }

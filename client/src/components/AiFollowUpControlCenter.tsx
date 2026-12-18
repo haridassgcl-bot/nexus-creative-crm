@@ -260,7 +260,8 @@ export default function AiFollowUpControlCenter({ api, token }: Props) {
   async function connectGmail() {
     setErrorBanner('');
     try {
-      const res = await fetch(`${api}/integrations/gmail/auth-url`, {
+      const returnTo = encodeURIComponent(window.location.origin);
+      const res = await fetch(`${api}/integrations/gmail/auth-url?returnTo=${returnTo}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();

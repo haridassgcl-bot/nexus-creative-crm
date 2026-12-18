@@ -163,7 +163,12 @@ export default function App() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const [section, setSection] = useState('Dashboard');
+  const [section, setSection] = useState(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('gmail')) {
+      return 'AI Follow-up Engine';
+    }
+    return 'Dashboard';
+  });
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [divisionFilter, setDivisionFilter] = useState('');
